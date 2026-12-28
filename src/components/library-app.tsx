@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Camera,
   Download,
   FileText,
   ImageIcon,
@@ -19,6 +20,7 @@ import {
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog, MetadataDialog } from "./metadata-form";
+import { ScanDialog } from "./scan-dialog";
 import { useAutoSyncContext } from "./auto-sync-provider";
 import { consumeOAuthCallback, writeOneDriveSession } from "@/lib/onedrive-auth";
 import { getProfile } from "@/lib/onedrive-graph";
@@ -135,6 +137,7 @@ export function LibraryApp() {
   const [editing, setEditing] = useState<Sketchnote | null>(null);
   const [deleting, setDeleting] = useState<Sketchnote | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const oneDrive = useAutoSyncContext();
   const backupInput = useRef<HTMLInputElement>(null);
@@ -315,6 +318,19 @@ export function LibraryApp() {
     [reload, runOcrQueue],
   );
 
+  const onScansSaved = useCallback(
+    async (saved: Sketchnote[]) => {
+      setScanning(false);
+      await reload();
+      setMessages([`Saved ${saved.length} scanned page${saved.length === 1 ? "" : "s"}.`]);
+      if (saved.length > 0) {
+        const libTags = tagCounts(await getStore().list()).map((t) => t.tag);
+        void runOcrQueue(saved, libTags);
+      }
+    },
+    [reload, runOcrQueue],
+  );
+
   const toggleTag = (tag: string) =>
     setSelectedTags((current) => (current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag]));
 
@@ -436,6 +452,14 @@ export function LibraryApp() {
             </div>
           )}
         </div>
+        <button
+          type="button"
+          className="tap flex items-center gap-1.5 rounded-xl border border-header-soft bg-header-soft px-3 text-sm font-medium hover:bg-[#524a3f]"
+          onClick={() => setScanning(true)}
+          data-testid="scan-button"
+        >
+          <Camera aria-hidden className="h-5 w-5" /> Scan page
+        </button>
         <button
           type="button"
           className="tap flex items-center gap-1.5 rounded-xl bg-accent px-4 font-semibold text-white hover:bg-accent-dark"
@@ -647,16 +671,25 @@ export function LibraryApp() {
             </span>
             <h1 className="mt-4 text-2xl font-semibold">Your sketchnote library is empty</h1>
             <p className="mt-2 text-ink-soft">
-              Add scanned sketchnotes as PDFs or page photos (PNG, JPG, WebP). Drag them here, or tap the button below.
-              Everything stays on this device and works offline.
+              Add scanned sketchnotes as PDFs or page photos (PNG, JPG, WebP). Drag them here, tap Choose files, or tap
+              Scan page to photograph a paper page. Everything stays on this device and works offline.
             </p>
-            <button
-              type="button"
-              className="tap mt-6 rounded-xl bg-accent px-6 font-semibold text-white hover:bg-accent-dark"
-              onClick={() => fileInput.current?.click()}
-            >
-              Choose files
-            </button>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                className="tap rounded-xl bg-accent px-6 font-semibold text-white hover:bg-accent-dark"
+                onClick={() => fileInput.current?.click()}
+              >
+                Choose files
+              </button>
+              <button
+                type="button"
+                className="tap inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-5 font-semibold hover:bg-paper-deep"
+                onClick={() => setScanning(true)}
+              >
+                <Camera aria-hidden className="h-5 w-5" /> Scan page
+              </button>
+            </div>
           </section>
         ) : visible.length === 0 ? (
           <p className="mt-10 text-center text-ink-soft">No sketchnotes match your search or tags.</p>
@@ -777,6 +810,7 @@ export function LibraryApp() {
           onClose={() => setDeleting(null)}
         />
       )}
+      {scanning && <ScanDialog onClose={() => setScanning(false)} onSaved={(saved) => void onScansSaved(saved)} />}
     </div>
   );
 }
