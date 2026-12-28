@@ -98,6 +98,32 @@ If you do not see **Add to Home Screen**, scroll further down the Share list and
 4. Click it, then click **Install**.
 5. If there is no icon: in Chrome click the **three dots** (⋮) → **Cast, save and share** → **Install page as app…**; in Edge click the **three dots** (⋯) → **Apps** → **Install this site as an app**.
 
+## OneDrive sync setup
+
+Sketchnote Library can connect directly to your personal Microsoft OneDrive from your browser — with no server or password stored anywhere — to sync your sketchnotes and snipped icons across devices, import new scans dropped into your OneDrive folder, or pick files with **Add from OneDrive…**.
+
+Before connecting for the first time, create a free Microsoft App ID (takes about 2 minutes):
+
+1. Open [portal.azure.com](https://portal.azure.com) and sign in with your Microsoft account.
+2. In the top search bar, type **App registrations** and click **App registrations**.
+3. Click **+ New registration** at the top left.
+4. For **Name**, type **Sketchnote Library**.
+5. Under **Supported account types**, choose **Personal Microsoft accounts only** (or **Accounts in any organizational directory and personal Microsoft accounts** if you also use Microsoft 365).
+6. Under **Redirect URI (optional)**:
+   - Change the platform dropdown from *Web* to **Single-page application (SPA)**.
+   - Enter `https://sketchnotes.acrefind.com/` (include the trailing `/`).
+7. Click **Register** at the bottom.
+8. On the app overview page, copy the **Application (client) ID** (it looks like `12345678-abcd-1234-abcd-1234567890ab`).
+9. *(Optional — add backup/local addresses)* In the left menu, click **Authentication** → under **Single-page application**, click **Add URI** to add `https://sketchnote-library.vercel.app/` (and `http://localhost:43210/` if you run locally), then click **Save**.
+10. Connect the ID to Sketchnote Library in either of two ways:
+    - **Best for all your devices (Vercel):** Open your project in Vercel → **Settings** → **Environment Variables** → add `NEXT_PUBLIC_ONEDRIVE_CLIENT_ID` with your Application (client) ID → click **Save** and redeploy.
+    - **Quick test on one device:** Open Sketchnote Library → tap **OneDrive** in the top bar → paste your Application (client) ID → tap **Save Client ID**.
+11. Tap **Connect OneDrive**, sign in to Microsoft, and accept the OneDrive permission prompt.
+
+Once connected:
+- Tap **Sync now** to sync your sketchnotes and snipped icons with the **Sketchnote Library** folder in OneDrive (and automatically import any PDF or image scans you dropped directly into that folder).
+- Tap **Add from OneDrive…** to browse any folder in your OneDrive and add scans straight into your library.
+
 ## Moving your library to another device
 
 1. On the first device, tap **Backup** → **Export backup**. A file named like `sketchnote-library-backup-2026-12-28.json` is saved.

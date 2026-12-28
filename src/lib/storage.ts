@@ -7,6 +7,7 @@
  */
 import { isValidISODate, kindForMime, normalizeTags, titleFromFilename, todayISODate } from "./library";
 import { normalizeCategory } from "./palette";
+import { clearLocalTombstone, recordLocalDeletion } from "./onedrive-tombstones";
 import type { Sketchnote, SketchnotePatch, SnippedIcon, SnippedIconPatch } from "./types";
 
 export const DB_NAME = "sketchnote-library";
@@ -93,6 +94,10 @@ export interface SketchnoteStore {
   updateIcon(id: string, patch: SnippedIconPatch): Promise<SnippedIcon>;
   deleteIcon(id: string): Promise<void>;
   listSnippedIcons(sketchnoteId: string): Promise<SnippedIcon[]>;
+  /** Upsert a sketchnote from cloud sync, preserving its exact id and timestamps. */
+  putSyncedSketchnote(sketchnote: Sketchnote, file: Blob, thumbnail: Blob | null): Promise<void>;
+  /** Upsert a snipped icon from cloud sync, preserving its exact id and timestamps. */
+  putSyncedIcon(icon: SnippedIcon): Promise<void>;
 }
 
 interface BlobRecord {
@@ -419,6 +424,7 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     tx.objectStore(STORES.sketchnotes).delete(id);
     tx.objectStore(STORES.files).delete(id);
     tx.objectStore(STORES.thumbnails).delete(id);
+    const deletedIconIds: string[] = [];
     if (names.includes(STORES.snippedIcons)) {
       // Phase 2 icons snipped from this sketchnote go with it.
       const index = tx.objectStore(STORES.snippedIcons).index("sketchnoteId");
@@ -426,11 +432,18 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
       cursorReq.onsuccess = () => {
         const cursor = cursorReq.result;
         if (!cursor) return;
+        const key = cursor.primaryKey;
+        if (typeof key === "string") deletedIconIds.push(key);
         cursor.delete();
         cursor.continue();
       };
     }
     await transactionDone(tx);
+    const deletedAt = new Date().toISOString();
+    recordLocalDeletion("sketchnote", id, deletedAt);
+    for (const iconId of deletedIconIds) {
+      recordLocalDeletion("icon", iconId, deletedAt);
+    }
   }
 
   async exportBackup(): Promise<LibraryBackup> {
@@ -581,6 +594,30 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     const tx = db.transaction(STORES.snippedIcons, "readwrite");
     tx.objectStore(STORES.snippedIcons).delete(id);
     await transactionDone(tx);
+    recordLocalDeletion("icon", id);
+  }
+
+  async putSyncedSketchnote(sketchnote: Sketchnote, file: Blob, thumbnail: Blob | null): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction([STORES.sketchnotes, STORES.files, STORES.thumbnails], "readwrite");
+    tx.objectStore(STORES.sketchnotes).put(sketchnote);
+    tx.objectStore(STORES.files).put({ id: sketchnote.id, blob: file } satisfies BlobRecord);
+    if (thumbnail) {
+      tx.objectStore(STORES.thumbnails).put({ id: sketchnote.id, blob: thumbnail } satisfies BlobRecord);
+    }
+    await transactionDone(tx);
+    clearLocalTombstone("sketchnote", sketchnote.id);
+  }
+
+  async putSyncedIcon(icon: SnippedIcon): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(STORES.snippedIcons, "readwrite");
+    tx.objectStore(STORES.snippedIcons).put({
+      ...icon,
+      blob: new Blob([icon.blob], { type: "image/png" }),
+    } satisfies SnippedIcon);
+    await transactionDone(tx);
+    clearLocalTombstone("icon", icon.id);
   }
 
   /** List icons snipped from one sketchnote. */
