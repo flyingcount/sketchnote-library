@@ -26,7 +26,7 @@ import { MetadataFields, valuesFrom, type MetadataValues } from "./metadata-form
 import { emitLibraryChange, onLibrarySyncComplete } from "@/lib/library-events";
 import { openPdf, pdfPageSize, renderPdfPage } from "@/lib/pdf";
 import { getStore } from "@/lib/storage";
-import { isStaleEdit, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
+import { metadataDiffers, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
 import { normalizeTags, tagCounts } from "@/lib/library";
 import { suggestTagsFromOcr } from "@/lib/ocr";
 import { runOcrOnBlob } from "@/lib/ocr-client";
@@ -111,7 +111,22 @@ export function ViewerApp() {
   const noteRef = useRef<Sketchnote | null>(null);
   const draftRef = useRef<MetadataValues | null>(null);
   const ocrDraftRef = useRef("");
-  const openedUpdatedAt = useRef<string | null>(null);
+  const baselineRef = useRef<Sketchnote | null>(null);
+  const applyDraft = (next: MetadataValues | null) => {
+    draftRef.current = next;
+    setDraft(next);
+  };
+
+  const applyOcrDraft = (next: string) => {
+    ocrDraftRef.current = next;
+    setOcrDraft(next);
+  };
+
+  const rememberBaseline = (next: Sketchnote | null) => {
+    baselineRef.current = next;
+    noteRef.current = next;
+  };
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -138,10 +153,10 @@ export function ViewerApp() {
           setStatus("missing");
           return;
         }
+        rememberBaseline(found);
         setNote(found);
-        setDraft(valuesFrom(found));
-        setOcrDraft(found.ocrText ?? "");
-        openedUpdatedAt.current = found.updatedAt;
+        applyDraft(valuesFrom(found));
+        applyOcrDraft(found.ocrText ?? "");
         const blob = await store.getFile(id);
         if (!active) return;
         if (!blob) {
@@ -192,12 +207,6 @@ export function ViewerApp() {
   }, [id, requestedPage]);
 
   useEffect(() => {
-    noteRef.current = note;
-    draftRef.current = draft;
-    ocrDraftRef.current = ocrDraft;
-  }, [note, draft, ocrDraft]);
-
-  useEffect(() => {
     return onLibrarySyncComplete((detail) => {
       if (!id || (!detail.pulled && detail.importedNoteIds.length === 0)) return;
       void getStore()
@@ -207,7 +216,7 @@ export function ViewerApp() {
             setStatus("missing");
             return;
           }
-          const currentNote = noteRef.current;
+          const currentNote = baselineRef.current ?? noteRef.current;
           const currentDraft = draftRef.current;
           const saved = currentNote ? valuesFrom(currentNote) : null;
           const dirty =
@@ -219,10 +228,10 @@ export function ViewerApp() {
               currentDraft!.tags.join(",") !== saved!.tags.join(",") ||
               ocrDraftRef.current !== (currentNote?.ocrText ?? ""));
           if (dirty) return;
+          rememberBaseline(found);
           setNote(found);
-          setDraft(valuesFrom(found));
-          setOcrDraft(found.ocrText ?? "");
-          openedUpdatedAt.current = found.updatedAt;
+          applyDraft(valuesFrom(found));
+          applyOcrDraft(found.ocrText ?? "");
         })
         .catch(() => undefined);
     });
@@ -347,14 +356,15 @@ export function ViewerApp() {
     try {
       const latest = await getStore().get(note.id);
       if (!latest) throw new Error("This sketchnote is no longer in the library.");
-      if (isStaleEdit(openedUpdatedAt.current ?? note.updatedAt, latest.updatedAt)) {
+      const baseline = baselineRef.current ?? note;
+      if (metadataDiffers(baseline, latest)) {
         throw new Error(STALE_EDIT_MESSAGE);
       }
       const updated = await getStore().update(note.id, { ...draft, ocrText: ocrDraft });
       emitLibraryChange("metadata");
+      rememberBaseline(updated);
       setNote(updated);
-      setDraft(valuesFrom(updated));
-      openedUpdatedAt.current = updated.updatedAt;
+      applyDraft(valuesFrom(updated));
       setSaveState("saved");
       setTimeout(() => setSaveState("idle"), 2000);
     } catch (err) {
@@ -386,8 +396,10 @@ export function ViewerApp() {
       });
       emitLibraryChange("ocr");
       setNote(updated);
-      setOcrDraft(updated.ocrText ?? "");
-      openedUpdatedAt.current = updated.updatedAt;
+      applyOcrDraft(updated.ocrText ?? "");
+      if (baselineRef.current) {
+        baselineRef.current = { ...baselineRef.current, ocrText: updated.ocrText, ocrStatus: updated.ocrStatus, ocrUpdatedAt: updated.ocrUpdatedAt, suggestedTags: updated.suggestedTags, updatedAt: updated.updatedAt };
+      }
     } catch {
       if (note) {
         const updated = await getStore()
@@ -395,7 +407,9 @@ export function ViewerApp() {
           .catch(() => note);
         emitLibraryChange("ocr");
         setNote(updated);
-        openedUpdatedAt.current = updated.updatedAt;
+        if (baselineRef.current) {
+          baselineRef.current = { ...baselineRef.current, ocrStatus: updated.ocrStatus, ocrUpdatedAt: updated.ocrUpdatedAt, updatedAt: updated.updatedAt };
+        }
       }
     } finally {
       setOcrRunning(null);
@@ -406,13 +420,17 @@ export function ViewerApp() {
     if (!note || !draft) return;
     const nextTags = normalizeTags([...draft.tags, tag]);
     const nextSuggested = (note.suggestedTags ?? []).filter((t) => t !== tag);
-    setDraft({ ...draft, tags: nextTags });
+    applyDraft({ ...draft, tags: nextTags });
     try {
+      const latest = await getStore().get(note.id);
+      if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
+        throw new Error(STALE_EDIT_MESSAGE);
+      }
       const updated = await getStore().update(note.id, { tags: nextTags, suggestedTags: nextSuggested });
       emitLibraryChange("metadata");
+      rememberBaseline(updated);
       setNote(updated);
-      setDraft(valuesFrom(updated));
-      openedUpdatedAt.current = updated.updatedAt;
+      applyDraft(valuesFrom(updated));
     } catch {
       // Keep draft updated so user can still save.
     }
@@ -422,10 +440,14 @@ export function ViewerApp() {
     if (!note) return;
     const nextSuggested = (note.suggestedTags ?? []).filter((t) => t !== tag);
     try {
+      const latest = await getStore().get(note.id);
+      if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
+        throw new Error(STALE_EDIT_MESSAGE);
+      }
       const updated = await getStore().update(note.id, { suggestedTags: nextSuggested });
       emitLibraryChange("metadata");
+      rememberBaseline(updated);
       setNote(updated);
-      openedUpdatedAt.current = updated.updatedAt;
     } catch {
       // Ignore dismiss failure.
     }
@@ -843,7 +865,7 @@ export function ViewerApp() {
             aria-label="Sketchnote details"
           >
             <h2 className="mb-3 text-lg font-semibold">Details</h2>
-            <MetadataFields values={draft} onChange={setDraft} suggestions={suggestions} idPrefix="viewer" />
+            <MetadataFields values={draft} onChange={applyDraft} suggestions={suggestions} idPrefix="viewer" />
             <p className="mt-3 text-xs text-ink-faint">
               {note.kind === "pdf" ? "PDF" : "Image"} · {note.fileName}
             </p>
@@ -927,7 +949,7 @@ export function ViewerApp() {
                 <textarea
                   id="viewer-ocr-text"
                   value={ocrDraft}
-                  onChange={(e) => setOcrDraft(e.target.value)}
+                  onChange={(e) => applyOcrDraft(e.target.value)}
                   rows={5}
                   placeholder="Run handwriting scan to extract searchable text from this sketchnote."
                   className="tap w-full resize-y rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-faint"

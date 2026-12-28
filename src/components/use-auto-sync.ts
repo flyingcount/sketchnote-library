@@ -143,8 +143,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
       const { session, config } = readSnapshotBits();
       const online = typeof navigator === "undefined" ? true : navigator.onLine;
       const autoOn = isAutoSyncEnabled(config.autoSync);
-      const waitingManual = manualWaiters.current.length > 0;
-      const manual = reason === "manual" || waitingManual;
+      const manual = reason === "manual";
 
       if (!session) {
         setStatus("disconnected");
@@ -171,7 +170,9 @@ export function useAutoSync(): AutoSyncSnapshot & {
           lockedRetryRef.current = true;
           window.setTimeout(() => {
             lockedRetryRef.current = false;
-            schedulerRef.current?.requestSync(manual ? "manual" : "local-change");
+            schedulerRef.current?.requestSync(
+              manual || manualWaiters.current.length > 0 ? "manual" : "local-change",
+            );
           }, 750);
           return;
         }
@@ -227,7 +228,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
             emitLibrarySyncComplete({ importedNoteIds: [], pulled: true });
           });
         }
-        if (manualWaiters.current.length > 0) settleManual(summary);
+        if (reason === "manual") settleManual(summary);
       } catch (err) {
         const message = err instanceof Error ? err.message : "OneDrive sync failed.";
         if (classifySyncFailure(err) === "needs-sign-in") {
@@ -236,7 +237,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
           setStatus("error");
         }
         setLastError(message);
-        if (manualWaiters.current.length > 0) {
+        if (reason === "manual") {
           settleManual(null, err instanceof Error ? err : new Error(message));
         }
       } finally {
