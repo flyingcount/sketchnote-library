@@ -71,4 +71,4 @@ Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `th
 
 ## 7. Audits
 
-The multi-domain audit kit is installed at the repo root (`README_AUDIT.md`, `run-audit.sh`, `run-audit.ps1`, `.cursor/`). Audit passes are read-only and write findings to `AUDIT_IMPROVEMENTS.md`.
+Codebase audits are run externally by the standalone Code Auditor agent, which is independent of this repo. Its audit passes are read-only and produce an `AUDIT_IMPROVEMENTS.md` report; the audit kit itself is not committed into this repo.
