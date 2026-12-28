@@ -1,0 +1,139 @@
+/* Sketchnote Library service worker.
+ *
+ * Sketchnotes themselves live in IndexedDB, so the app works offline once its shell is
+ * cached. This worker:
+ * - precaches the app shell, manifest, icons, offline page and the pdf.js worker;
+ * - serves pages network-first, falling back to the cached page, then /offline.html;
+ * - caches same-origin static assets (scripts, styles, pdf.js files, icons) as they load;
+ * - ignores non-GET requests and anything cross-origin, and never caches /api/ requests.
+ */
+
+const VERSION = "v1";
+const STATIC_CACHE = "skl-static-" + VERSION;
+const PAGE_CACHE = "skl-pages-" + VERSION;
+const OFFLINE_PAGE = "/offline.html";
+
+const PRECACHE = [
+  "/",
+  OFFLINE_PAGE,
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/apple-touch-icon.png",
+  "/pdfjs/pdf.worker.min.mjs",
+];
+
+// Fetch a page and also cache the scripts and styles it loads, so it can open offline
+// even if it was never visited while online (for example the viewer, /view?id=...).
+async function precachePage(cache, url) {
+  try {
+    const response = await fetch(new Request(url, { cache: "reload" }));
+    if (!response.ok || response.redirected) return;
+    await cache.put(url, response.clone());
+    const html = await response.text();
+    const assets = new Set();
+    for (const match of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"?]+)/g)) assets.add(match[1]);
+    await Promise.all([...assets].map((asset) => cache.add(new Request(asset, { cache: "reload" })).catch(() => undefined)));
+  } catch {
+    // Offline during install: the page is cached the next time it is visited online.
+  }
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(STATIC_CACHE)
+      .then((cache) =>
+        Promise.all([
+          ...PRECACHE.map((url) => cache.add(new Request(url, { cache: "reload" })).catch(() => undefined)),
+          precachePage(cache, "/"),
+          precachePage(cache, "/view"),
+        ]),
+      )
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) =>
+        Promise.all(
+          names
+            .filter((name) => name.startsWith("skl-") && name !== STATIC_CACHE && name !== PAGE_CACHE)
+            .map((name) => caches.delete(name)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+function isStaticAsset(url) {
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  return (
+    path.startsWith("/_next/static/") ||
+    path.startsWith("/pdfjs/") ||
+    path.startsWith("/icons/") ||
+    path === "/manifest.webmanifest" ||
+    path === OFFLINE_PAGE
+  );
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response && response.ok) cache.put(request, response.clone()).catch(() => undefined);
+  return response;
+}
+
+async function pageNetworkFirst(request, url) {
+  const cache = await caches.open(PAGE_CACHE);
+  try {
+    const response = await fetch(request);
+    if (response && response.ok && !response.redirected && (response.headers.get("content-type") || "").includes("text/html")) {
+      cache.put(request, response.clone()).catch(() => undefined);
+      // Keep the library shell fresh for offline launches.
+      if (new URL(request.url).pathname === "/") {
+        const staticCache = await caches.open(STATIC_CACHE);
+        staticCache.put("/", response.clone()).catch(() => undefined);
+      }
+    }
+    return response;
+  } catch {
+    let cached = await cache.match(request);
+    if (!cached && url.pathname === "/view") {
+      // Every sketchnote opens the same viewer page; the id is read on the device.
+      cached = (await cache.match("/view")) || (await (await caches.open(STATIC_CACHE)).match("/view"));
+    }
+    if (!cached && url.pathname === "/") cached = await (await caches.open(STATIC_CACHE)).match("/");
+    if (!cached) cached = await caches.match(OFFLINE_PAGE);
+    if (cached) return cached;
+    throw error;
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+  if (url.protocol !== "https:" && url.protocol !== "http:") return;
+  if (url.pathname.startsWith("/api/")) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(pageNetworkFirst(request, url));
+    return;
+  }
+  if (isStaticAsset(url)) {
+    event.respondWith(cacheFirst(request));
+  }
+});

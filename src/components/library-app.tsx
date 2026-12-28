@@ -1,0 +1,627 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Download,
+  FileText,
+  ImageIcon,
+  LayoutGrid,
+  List,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { AppHeader } from "./app-header";
+import { ConfirmDialog, MetadataDialog } from "./metadata-form";
+import {
+  SORT_OPTIONS,
+  filterAndSort,
+  formatBytes,
+  formatDate,
+  pageLabel,
+  tagCounts,
+} from "@/lib/library";
+import { ACCEPT_ATTRIBUTE, MAX_BACKUP_BYTES, validateUpload } from "@/lib/files";
+import { prepareUpload } from "@/lib/pdf";
+import { backupFileName, getStore } from "@/lib/storage";
+import type { Sketchnote, SketchnotePatch, SortOrder } from "@/lib/types";
+
+type ViewMode = "grid" | "list";
+const VIEW_KEY = "sketchnote-library:view";
+const SORT_KEY = "sketchnote-library:sort";
+
+function readPref(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writePref(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Preferences are optional.
+  }
+}
+
+function useThumbnailUrl(id: string, version: string): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    getStore()
+      .getThumbnail(id)
+      .then((blob) => {
+        if (!active || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [id, version]);
+  return url;
+}
+
+function Thumbnail({ note, className }: { note: Sketchnote; className: string }) {
+  const url = useThumbnailUrl(note.id, note.updatedAt);
+  if (url) {
+    // Blob URLs from IndexedDB; next/image cannot optimise them.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="" className={`${className} bg-white object-contain`} loading="lazy" data-testid="thumbnail" />;
+  }
+  return (
+    <div className={`${className} flex items-center justify-center bg-paper-deep text-ink-faint`} aria-hidden>
+      {note.kind === "pdf" ? <FileText className="h-8 w-8" /> : <ImageIcon className="h-8 w-8" />}
+    </div>
+  );
+}
+
+function TagList({ tags, onTag }: { tags: string[]; onTag?: (tag: string) => void }) {
+  if (tags.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {tags.map((tag) => (
+        <li key={tag}>
+          {onTag ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                onTag(tag);
+              }}
+              className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-dark hover:bg-[#f0d3c0]"
+            >
+              {tag}
+            </button>
+          ) : (
+            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-dark">{tag}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function LibraryApp() {
+  const [notes, setNotes] = useState<Sketchnote[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [sort, setSort] = useState<SortOrder>("newest");
+  const [view, setView] = useState<ViewMode>("grid");
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  const [messages, setMessages] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [editing, setEditing] = useState<Sketchnote | null>(null);
+  const [deleting, setDeleting] = useState<Sketchnote | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const backupInput = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+
+  const reload = useCallback(async () => {
+    try {
+      setNotes(await getStore().list());
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not open the library on this device.");
+      setNotes([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    const savedView = readPref(VIEW_KEY);
+    const savedSort = readPref(SORT_KEY);
+    // Preferences live in localStorage, which is only readable after mount.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (savedView === "grid" || savedView === "list") setView(savedView);
+    if (savedSort === "newest" || savedSort === "oldest" || savedSort === "title") setSort(savedSort);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    void reload();
+  }, [reload]);
+
+  const all = useMemo(() => notes ?? [], [notes]);
+  const tags = useMemo(() => tagCounts(all), [all]);
+  const visible = useMemo(
+    () => filterAndSort(all, { search, tags: selectedTags, sort }),
+    [all, search, selectedTags, sort],
+  );
+
+  const addFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+      setUploading({ done: 0, total: files.length });
+      const problems: string[] = [];
+      let added = 0;
+      for (const [index, file] of files.entries()) {
+        try {
+          const check = await validateUpload(file);
+          if (!check.ok) {
+            problems.push(`“${file.name}” ${check.reason}.`);
+            continue;
+          }
+          let prepared: { thumbnail: Blob | null; pageCount: number } = { thumbnail: null, pageCount: 1 };
+          try {
+            prepared = await prepareUpload(file, check.mimeType);
+          } catch {
+            if (check.mimeType === "application/pdf") {
+              problems.push(`“${file.name}” could not be read as a PDF.`);
+              continue;
+            }
+          }
+          await getStore().add({
+            file: file.type === check.mimeType ? file : new Blob([file], { type: check.mimeType }),
+            thumbnail: prepared.thumbnail,
+            fileName: file.name,
+            mimeType: check.mimeType,
+            pageCount: prepared.pageCount,
+          });
+          added++;
+        } catch (err) {
+          problems.push(`“${file.name}” could not be saved${err instanceof Error ? `: ${err.message}` : ""}.`);
+        } finally {
+          setUploading({ done: index + 1, total: files.length });
+        }
+      }
+      if (added > 0) void getStore().requestPersistence?.();
+      await reload();
+      setUploading(null);
+      setMessages([
+        ...(added > 0 ? [`Added ${added} sketchnote${added === 1 ? "" : "s"}.`] : []),
+        ...problems,
+      ]);
+    },
+    [reload],
+  );
+
+  const toggleTag = (tag: string) =>
+    setSelectedTags((current) => (current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag]));
+
+  const exportBackup = async () => {
+    setMenuOpen(false);
+    try {
+      const backup = await getStore().exportBackup();
+      const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = backupFileName();
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setMessages([`Backup saved with ${backup.sketchnotes.length} sketchnote${backup.sketchnotes.length === 1 ? "" : "s"}.`]);
+    } catch (err) {
+      setMessages([err instanceof Error ? `Backup failed: ${err.message}` : "Backup failed."]);
+    }
+  };
+
+  const importBackup = async (file: File) => {
+    if (file.size > MAX_BACKUP_BYTES) {
+      setMessages(["That backup file is too large to import."]);
+      return;
+    }
+    try {
+      const text = await file.text();
+      const result = await getStore().importBackup(text);
+      await reload();
+      setMessages([
+        `Backup imported: ${result.added} added, ${result.updated} updated, ${result.skipped} already up to date or skipped.`,
+      ]);
+    } catch (err) {
+      setMessages([err instanceof Error ? err.message : "Could not import that backup."]);
+    }
+  };
+
+  const saveEdit = async (note: Sketchnote, patch: SketchnotePatch) => {
+    await getStore().update(note.id, patch);
+    await reload();
+  };
+
+  const confirmDelete = async (note: Sketchnote) => {
+    await getStore().delete(note.id);
+    setSelectedTags((current) => current.filter((tag) => tagCounts(all.filter((n) => n.id !== note.id)).some((t) => t.tag === tag)));
+    await reload();
+    setMessages([`Deleted “${note.title}”.`]);
+  };
+
+  const filtersActive = search.trim() !== "" || selectedTags.length > 0;
+
+  return (
+    <div
+      className="min-h-dvh pb-[env(safe-area-inset-bottom)]"
+      onDragEnter={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        dragDepth.current++;
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        void addFiles(e.dataTransfer.files);
+      }}
+    >
+      <AppHeader>
+        <div className="relative">
+          <button
+            type="button"
+            className="tap rounded-xl border border-header-soft bg-header-soft px-3 text-sm font-medium hover:bg-[#524a3f]"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            Backup
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 z-40 mt-2 w-60 rounded-xl border border-line bg-card p-1.5 text-ink shadow-xl"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="tap flex w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-paper-deep"
+                onClick={() => void exportBackup()}
+              >
+                <Download aria-hidden className="h-4 w-4" /> Export backup
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="tap flex w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-paper-deep"
+                onClick={() => {
+                  setMenuOpen(false);
+                  backupInput.current?.click();
+                }}
+              >
+                <Upload aria-hidden className="h-4 w-4" /> Import backup…
+              </button>
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          className="tap flex items-center gap-1.5 rounded-xl bg-accent px-4 font-semibold text-white hover:bg-accent-dark"
+          onClick={() => fileInput.current?.click()}
+          data-testid="add-button"
+        >
+          <Plus aria-hidden className="h-5 w-5" /> Add
+        </button>
+      </AppHeader>
+
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        accept={ACCEPT_ATTRIBUTE}
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        data-testid="file-input"
+        onChange={(e) => {
+          if (e.target.files) void addFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={backupInput}
+        type="file"
+        accept="application/json,.json"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        data-testid="backup-input"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void importBackup(file);
+          e.target.value = "";
+        }}
+      />
+
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+        {dragging && (
+          <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-accent/15 backdrop-blur-[1px]">
+            <p className="rounded-2xl border-2 border-dashed border-accent bg-card px-8 py-6 text-xl font-semibold text-accent-dark shadow-xl">
+              Drop PDFs or page images to add them
+            </p>
+          </div>
+        )}
+
+        <div aria-live="polite" className="space-y-2">
+          {uploading && (
+            <p className="rounded-xl border border-line bg-card px-4 py-3 text-ink-soft" data-testid="upload-progress">
+              Adding {uploading.done} of {uploading.total}…
+            </p>
+          )}
+          {messages.length > 0 && (
+            <div className="flex items-start gap-2 rounded-xl border border-line bg-card px-4 py-3" data-testid="messages">
+              <ul className="flex-1 space-y-1 text-sm text-ink-soft">
+                {messages.map((m, i) => (
+                  <li key={i}>{m}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="rounded-full p-1 hover:bg-paper-deep"
+                aria-label="Dismiss messages"
+                onClick={() => setMessages([])}
+              >
+                <X aria-hidden className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          {loadError && (
+            <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+              {loadError}
+            </p>
+          )}
+        </div>
+
+        {notes !== null && all.length > 0 && (
+          <section aria-label="Search and filters" className="mt-2 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="relative min-w-[14rem] flex-1">
+                <span className="sr-only">Search sketchnotes</span>
+                <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-faint" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search title, source, tags, notes"
+                  className="tap w-full rounded-xl border border-line bg-card pl-10 pr-3 text-base placeholder:text-ink-faint"
+                  data-testid="search"
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                <span className="sr-only">Sort</span>
+                <select
+                  value={sort}
+                  onChange={(e) => {
+                    const value = e.target.value as SortOrder;
+                    setSort(value);
+                    writePref(SORT_KEY, value);
+                  }}
+                  className="tap rounded-xl border border-line bg-card px-3 text-base"
+                  data-testid="sort"
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex rounded-xl border border-line bg-card p-0.5" role="group" aria-label="View">
+                <button
+                  type="button"
+                  aria-pressed={view === "grid"}
+                  aria-label="Gallery view"
+                  className={`tap flex items-center justify-center rounded-lg px-3 ${view === "grid" ? "bg-header text-white" : "text-ink-soft hover:bg-paper-deep"}`}
+                  onClick={() => {
+                    setView("grid");
+                    writePref(VIEW_KEY, "grid");
+                  }}
+                >
+                  <LayoutGrid aria-hidden className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === "list"}
+                  aria-label="List view"
+                  className={`tap flex items-center justify-center rounded-lg px-3 ${view === "list" ? "bg-header text-white" : "text-ink-soft hover:bg-paper-deep"}`}
+                  onClick={() => {
+                    setView("list");
+                    writePref(VIEW_KEY, "list");
+                  }}
+                >
+                  <List aria-hidden className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {tags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by tag" data-testid="tag-filters">
+                {tags.map(({ tag, count }) => {
+                  const active = selectedTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleTag(tag)}
+                      className={`min-h-10 rounded-full border px-3.5 text-sm font-medium ${
+                        active ? "border-accent bg-accent text-white" : "border-line bg-card text-ink-soft hover:bg-paper-deep"
+                      }`}
+                    >
+                      {tag} <span className={active ? "text-white/80" : "text-ink-faint"}>{count}</span>
+                    </button>
+                  );
+                })}
+                {filtersActive && (
+                  <button
+                    type="button"
+                    className="min-h-10 rounded-full px-3 text-sm font-medium text-accent-dark underline-offset-2 hover:underline"
+                    onClick={() => {
+                      setSearch("");
+                      setSelectedTags([]);
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            )}
+
+            <p className="text-sm text-ink-faint" data-testid="result-count">
+              {visible.length === all.length
+                ? `${all.length} sketchnote${all.length === 1 ? "" : "s"}`
+                : `${visible.length} of ${all.length} sketchnotes`}
+            </p>
+          </section>
+        )}
+
+        {notes === null ? (
+          <p className="mt-10 text-center text-ink-soft">Opening your library…</p>
+        ) : all.length === 0 ? (
+          <section className="mx-auto mt-8 max-w-xl rounded-3xl border-2 border-dashed border-line bg-card/70 px-6 py-12 text-center">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft text-accent-dark">
+              <Upload aria-hidden className="h-8 w-8" />
+            </span>
+            <h1 className="mt-4 text-2xl font-semibold">Your sketchnote library is empty</h1>
+            <p className="mt-2 text-ink-soft">
+              Add scanned sketchnotes as PDFs or page photos (PNG, JPG, WebP). Drag them here, or tap the button below.
+              Everything stays on this device and works offline.
+            </p>
+            <button
+              type="button"
+              className="tap mt-6 rounded-xl bg-accent px-6 font-semibold text-white hover:bg-accent-dark"
+              onClick={() => fileInput.current?.click()}
+            >
+              Choose files
+            </button>
+          </section>
+        ) : visible.length === 0 ? (
+          <p className="mt-10 text-center text-ink-soft">No sketchnotes match your search or tags.</p>
+        ) : view === "grid" ? (
+          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5" data-testid="gallery">
+            {visible.map((note) => (
+              <li
+                key={note.id}
+                className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-sm transition hover:shadow-md"
+                data-testid="sketchnote-card"
+              >
+                <Link href={`/view?id=${encodeURIComponent(note.id)}`} className="block" aria-label={`Open ${note.title}`}>
+                  <Thumbnail note={note} className="aspect-[4/3] w-full border-b border-line" />
+                </Link>
+                <div className="flex flex-1 flex-col gap-1.5 p-3">
+                  <Link href={`/view?id=${encodeURIComponent(note.id)}`} className="line-clamp-2 font-semibold leading-snug hover:underline">
+                    {note.title}
+                  </Link>
+                  <p className="text-xs text-ink-faint">
+                    {formatDate(note.date)} · {pageLabel(note.pageCount)}
+                  </p>
+                  {note.source && <p className="line-clamp-1 text-sm text-ink-soft">{note.source}</p>}
+                  <TagList tags={note.tags} onTag={toggleTag} />
+                  <div className="mt-auto flex justify-end gap-1 pt-1">
+                    <button
+                      type="button"
+                      className="tap flex items-center justify-center rounded-lg text-ink-soft hover:bg-paper-deep"
+                      aria-label={`Edit details for ${note.title}`}
+                      onClick={() => setEditing(note)}
+                    >
+                      <Pencil aria-hidden className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      className="tap flex items-center justify-center rounded-lg text-ink-soft hover:bg-red-50 hover:text-red-700"
+                      aria-label={`Delete ${note.title}`}
+                      onClick={() => setDeleting(note)}
+                    >
+                      <Trash2 aria-hidden className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="mt-4 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card" data-testid="list">
+            {visible.map((note) => (
+              <li key={note.id} className="flex items-center gap-3 p-3" data-testid="sketchnote-row">
+                <Link href={`/view?id=${encodeURIComponent(note.id)}`} className="shrink-0" aria-label={`Open ${note.title}`}>
+                  <Thumbnail note={note} className="h-20 w-16 rounded-lg border border-line sm:h-24 sm:w-20" />
+                </Link>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <Link href={`/view?id=${encodeURIComponent(note.id)}`} className="block truncate font-semibold hover:underline">
+                    {note.title}
+                  </Link>
+                  <p className="truncate text-xs text-ink-faint">
+                    {formatDate(note.date)} · {pageLabel(note.pageCount)} · {note.kind === "pdf" ? "PDF" : "Image"} ·{" "}
+                    {formatBytes(note.fileSize)}
+                  </p>
+                  {note.source && <p className="truncate text-sm text-ink-soft">{note.source}</p>}
+                  <TagList tags={note.tags} onTag={toggleTag} />
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    className="tap flex items-center justify-center rounded-lg text-ink-soft hover:bg-paper-deep"
+                    aria-label={`Edit details for ${note.title}`}
+                    onClick={() => setEditing(note)}
+                  >
+                    <Pencil aria-hidden className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="tap flex items-center justify-center rounded-lg text-ink-soft hover:bg-red-50 hover:text-red-700"
+                    aria-label={`Delete ${note.title}`}
+                    onClick={() => setDeleting(note)}
+                  >
+                    <Trash2 aria-hidden className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+
+      {editing && (
+        <MetadataDialog
+          note={editing}
+          suggestions={tags.map((t) => t.tag)}
+          onSave={(patch) => saveEdit(editing, patch)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this sketchnote?"
+          message={`“${deleting.title}” and its file will be removed from this device. This cannot be undone.`}
+          confirmLabel="Delete"
+          onConfirm={() => confirmDelete(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </div>
+  );
+}

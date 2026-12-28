@@ -1,0 +1,112 @@
+# Sketchnote Library: v1 specification
+
+## 1. Purpose and paper-first workflow
+
+Sketchnote Library is a standalone, public (MIT) web app for people who sketchnote on **real paper**. Drawing apps are not good enough for the feel of pen, pencil, and shading on paper, so the drawing stays on paper. The app takes over everything after the scan:
+
+1. **Draw and shade on paper.**
+2. **Scan** the page to a PDF, or photograph it (PNG, JPG, WebP).
+3. **Organise, search, and read** the scans in a library that works offline on iPad, phone, and PC.
+4. **Snip reusable icons** out of those scans (Phase 2): hand-drawn icons become transparent stamps in a personal palette that can be copied or printed as a reference sheet.
+
+The app is kept completely separate from Sheet Music Library and Practice Pal: no shared accounts, database, storage, or code.
+
+## 2. Architecture and stack
+
+| Area | Choice |
+| --- | --- |
+| Framework | Next.js (App Router), TypeScript, Tailwind CSS |
+| PDF rendering | `pdf.js` (`pdfjs-dist`, legacy build for older iPad/iPhone Safari), worker served same-origin from `/pdfjs/` |
+| Storage | Local-first **IndexedDB** behind a `SketchnoteStore` interface, so optional Supabase cloud sync can be added later as another adapter without changing the UI |
+| Offline | Installable **PWA**: web manifest, icons (including maskable), service worker app-shell caching, offline page |
+| Hosting | Any static-capable Next.js host (for example Vercel). No server or database is needed for Phase 1 |
+| Tests | Vitest unit tests; headless browser smoke checks for PDF, canvas, and PWA behaviour |
+| License | MIT, public repository `flyingcount/sketchnote-library` |
+
+Layers:
+
+- `src/lib/`: pure domain logic (tags, search, sorting, dates, file checks), viewer maths, storage adapters, and PDF/canvas helpers.
+- `src/components/`: thin React UI.
+- `public/`: manifest, service worker, icons, offline page, and copied pdf.js assets.
+
+## 3. Phase 1: Sketchnote Library (this release)
+
+### Library
+- Upload scanned **PDFs** and **page images** (PNG, JPG, WebP), multiple files at once, by drag-and-drop or file picker.
+- Files are checked by type, size (max 200 MB), and magic bytes before they are stored.
+- A crisp first-page thumbnail is generated (pdf.js for PDFs, canvas for images).
+- Metadata per sketchnote: title (from the file name), date (today by default), source (book / talk / podcast / meeting), tags (trimmed, lowercase, de-duplicated), notes, page count, MIME type, created and updated timestamps.
+- Gallery (grid) and list view toggle.
+- Live search across title, source, tags, and notes.
+- Tag filter pills with counts (several tags can be combined).
+- Sort: newest first, oldest first, title A–Z.
+- Edit details dialog and delete with confirmation.
+- Library backup export and import (one JSON file with the original files and thumbnails). Import merges by id and keeps the newest copy.
+
+### Viewer
+- Responsive viewer for PDFs and images.
+- Previous / Next, "Page X of Y", arrow keys / Page Up / Page Down / Home / End, swipe and edge taps on touch screens.
+- Zoom: Fit width, Fit page, +, −, 100%.
+- **Paper boost**: a non-destructive display filter that brightens dull paper scans while keeping pencil and marker shading readable. The stored file is never changed.
+- Details panel to edit title, source, date, tags, and notes beside (desktop) or below (iPad portrait / phone) the page.
+- Download the original file.
+
+### PWA
+- `public/manifest.webmanifest`, icons 192/512, maskable 192/512, Apple touch icon 180.
+- iOS meta tags (`apple-mobile-web-app-capable`, `apple-mobile-web-app-title`, theme colour).
+- `public/sw.js` caches the app shell, the viewer page, pdf.js worker, and static assets; offline indicator when the device is offline.
+- Tap-by-tap install instructions for iPad/iPhone, Android, and desktop in the README.
+
+## 4. Phase 2: Icon Sniper and Icon Palette
+
+- **Snip from a scanned page:** open a sketchnote in the viewer, choose **Snip icon**, and select an icon with a **rectangle** or a **freehand lasso**.
+- **Smooth paper-to-transparent removal:** sample the paper colour at the edges of the snip. Paper pixels become fully transparent, dark pen lines stay solid, and light pencil or marker shading becomes semi-transparent, so shading stays soft and blends onto any background it is pasted over. A settings slider (`PaperCleanupSettings`) moves between *Crisp ink*, *Keep shading*, and *Original*.
+- **Tight auto-trim:** once the paper is transparent, crop empty margins to the outermost strokes so icons can sit close together.
+- **Stray-mark cleanup:** a quick eraser (finger, Pencil, or mouse) removes neighbouring lines that crept into the snip.
+- **Icon Palette:** save each `IconSnip` with a label and tags, linked back to its source sketchnote and page. Search and filter by tag, and **copy as a transparent PNG** with one tap.
+- Storage: the `snipped_icons` object store already exists in the Phase 1 database, and deleting a sketchnote removes its snips.
+
+## 5. Phase 3: Cheat-sheets and handwriting search
+
+- **Printable icon cheat-sheets:** lay out palette icons on A4 or Letter pages to print and keep beside the sketchbook as a visual vocabulary.
+- **Handwriting OCR search:** run OCR once per uploaded scan so handwritten titles and notes are searchable across the library, with automatic tag suggestions.
+
+## 6. Data model
+
+### Sketchnote (Phase 1)
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | UUID |
+| `title` | string | Defaults from the file name |
+| `date` | string | YYYY-MM-DD, defaults to today |
+| `source` | string | Optional |
+| `tags` | string[] | Normalised |
+| `notes` | string | Optional |
+| `pageCount` | number | 1 for images |
+| `mimeType` | string | `application/pdf`, `image/png`, `image/jpeg`, `image/webp` |
+| `fileName` | string | Original file name |
+| `fileSize` | number | Bytes |
+| `kind` | `"pdf" \| "image"` | |
+| `createdAt`, `updatedAt` | string | ISO timestamps |
+
+### IndexedDB (`sketchnote-library`, version 1)
+| Object store | Key | Contents |
+| --- | --- | --- |
+| `sketchnotes` | `id` | Sketchnote metadata |
+| `files` | `id` | Original file Blob |
+| `thumbnails` | `id` | First-page thumbnail Blob (JPEG) |
+| `snipped_icons` | `id` (index `sketchnoteId`) | Reserved for Phase 2 `IconSnip` records |
+
+### IconSnip (Phase 2, planned)
+`id`, `sketchnoteId`, `page`, `label`, `tags`, `width`, `height`, transparent PNG Blob, `createdAt`, `updatedAt`.
+
+### Backup file
+`{ format: "sketchnote-library-backup", version: 1, exportedAt, sketchnotes: [{ sketchnote, file: data URL, thumbnail: data URL | null }] }`
+
+## 7. Non-goals
+
+- Drawing or shading inside the app. Drawing stays on paper.
+- Accounts, sign-in, or cloud sync in Phase 1 (the storage interface leaves room for optional sync later).
+- Sharing with other people or public galleries.
+- Coupling with Sheet Music Library or Practice Pal.
+- Editing or rewriting the original scan. Display tweaks such as Paper boost are non-destructive.

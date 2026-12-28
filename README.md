@@ -1,12 +1,99 @@
 # Sketchnote Library
 
-A paper-and-scan sketchnote library, PDF viewer, and hand-drawn icon palette PWA.
+A paper-and-scan sketchnote library, PDF viewer, and (coming soon) hand-drawn icon palette. It is an installable web app (PWA) that works offline on iPad, phone, and PC.
 
-Sketchnotes are drawn on paper and scanned. This app keeps those scans organised,
-searchable, and easy to read on iPad, phone, and PC.
+You draw and shade your sketchnotes on real paper, then scan them. Sketchnote Library keeps those scans organised, searchable, and easy to read.
 
-Phase 1 is in progress on the `feat/phase-1-sketchnote-library` branch (see the open pull request).
+**Your sketchnotes stay on your device.** Phase 1 stores everything in the browser's own storage (IndexedDB). There is no account, no server, and no setup. Use **Backup → Export backup** to save a copy you can keep or move to another device.
+
+Sketchnote Library is a standalone app. It is completely separate from Sheet Music Library and Practice Pal.
+
+## What Phase 1 does
+
+- **Add scans:** upload scanned PDFs and page photos (PNG, JPG, WebP), several at a time, by drag-and-drop or the file picker. Each sketchnote gets a crisp first-page thumbnail.
+- **Details:** title (taken from the file name), date (today by default), source (book, talk, podcast, meeting), tags, and a short note.
+- **Find things:** gallery or list view, live search across title, source, tags, and notes, tag filter pills with counts, and sorting (newest first, oldest first, title A–Z).
+- **Edit and delete:** edit details from the library or beside the viewer; delete asks for confirmation first.
+- **Viewer:** Previous / Next, "Page X of Y", arrow keys, swipe and edge taps on touch screens, zoom (+, −, 100%, Fit width, Fit page), and a **Paper boost** toggle that brightens dull scans without changing the file.
+- **Backup:** export the whole library to one JSON file and import it again (newer copies win, nothing is duplicated).
+- **Offline app:** installable PWA with an offline indicator. Your library and viewer open without a connection.
+
+## Roadmap
+
+| Phase | What it adds |
+| --- | --- |
+| **Phase 1 (this release)** | Sketchnote library: upload PDFs and page images, thumbnails, tags, search, sort, viewer with paper-contrast boost, backup, installable offline PWA. |
+| **Phase 2** | **Icon Sniper:** snip hand-drawn icons from scanned pages with a rectangle or freehand lasso. The paper is removed smoothly into transparency while pencil and marker shading is kept, the snip is trimmed tightly to the outermost strokes, and a quick eraser removes stray marks. Snips go into a tagged **Icon Palette**, linked back to the source page, with one-tap copy as a transparent PNG. |
+| **Phase 3** | Printable A4 / Letter icon cheat-sheets, and one-click handwriting OCR search with auto-tag suggestions. |
+
+See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
+
+## Run it locally
+
+You need Node.js 20 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Then open http://localhost:43210.
+
+Checks:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+## PWA install
+
+Once Sketchnote Library is online at its web address, you can install it like an app, so it opens from its own icon on the Home Screen or desktop, without the browser bars. After the first visit it also works offline.
+
+### iPad or iPhone (Safari)
+
+1. Open the **Safari** app (the blue compass icon).
+2. Go to the Sketchnote Library web address.
+3. Tap the **Share** button. On an iPad it is at the top of the screen; on an iPhone it is at the bottom. It looks like a square with an arrow pointing up.
+4. Scroll down the list and tap **Add to Home Screen**.
+5. If you like, change the name to **Sketchnotes**, then tap **Add** in the top-right corner.
+6. Close Safari. Tap the new **Sketchnotes** icon on your Home Screen to open the library.
+
+If you do not see **Add to Home Screen**, scroll further down the Share list and tap **Edit Actions** to turn it on.
+
+### Android phone or tablet (Chrome)
+
+1. Open the **Chrome** app.
+2. Go to the Sketchnote Library web address.
+3. Tap the **three dots** (⋮) in the top-right corner.
+4. Tap **Add to Home screen** (it may say **Install app**).
+5. Tap **Install** (or **Add**), then confirm.
+6. Tap the new **Sketchnotes** icon on your Home Screen to open the library.
+
+### Desktop computer (Chrome or Edge)
+
+1. Open **Chrome** or **Edge**.
+2. Go to the Sketchnote Library web address.
+3. Look at the right-hand end of the address bar for the install icon (a small screen with a down arrow).
+4. Click it, then click **Install**.
+5. If there is no icon: in Chrome click the **three dots** (⋮) → **Cast, save and share** → **Install page as app…**; in Edge click the **three dots** (⋯) → **Apps** → **Install this site as an app**.
+
+## Moving your library to another device
+
+1. On the first device, tap **Backup** → **Export backup**. A file named like `sketchnote-library-backup-2026-12-28.json` is saved.
+2. Copy that file to the other device (for example with AirDrop, Files, or a USB drive).
+3. On the other device, open Sketchnote Library, tap **Backup** → **Import backup…**, and choose the file.
+
+Importing merges: new sketchnotes are added, and if the same sketchnote exists on both devices, the most recently edited copy is kept.
+
+## For developers and coding agents
+
+- [docs/v1-spec.md](docs/v1-spec.md): the v1 specification, architecture, phases, data model, and non-goals.
+- [SKILLS.md](SKILLS.md): engineering and coding-agent guidelines for this repo.
+- [README_AUDIT.md](README_AUDIT.md): the multi-domain codebase audit kit (copied from `flyingcount/practice-pal`), which writes findings to `AUDIT_IMPROVEMENTS.md`.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
