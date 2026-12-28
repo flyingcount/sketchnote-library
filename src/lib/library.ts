@@ -101,13 +101,53 @@ function fold(value: string): string {
 
 /**
  * Live search: every whitespace-separated word must appear in the title, source, tags,
- * notes, or file name (case- and accent-insensitive).
+ * notes, extracted handwriting (OCR), or file name (case- and accent-insensitive).
  */
 export function matchesSearch(note: Sketchnote, search: string): boolean {
   const words = fold(search).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const haystack = fold([note.title, note.source, note.tags.join(" "), note.notes, note.fileName].join(" \n "));
+  const haystack = fold(
+    [note.title, note.source, note.tags.join(" "), note.notes, note.ocrText ?? "", note.fileName].join(" \n "),
+  );
   return words.every((word) => haystack.includes(word));
+}
+
+/**
+ * When a search matches a sketchnote's extracted handwriting (ocrText) rather than its
+ * visible metadata alone, return a short excerpt around the first matched word.
+ */
+export function ocrMatchSnippet(note: Sketchnote, search: string, maxLength = 110): string | null {
+  const ocr = note.ocrText?.trim();
+  if (!ocr) return null;
+  const words = fold(search).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+  const metaHaystack = fold([note.title, note.source, note.tags.join(" "), note.notes].join(" \n "));
+  const flat = ocr.replace(/\s+/g, " ").trim();
+  const foldedOcr = fold(flat);
+  // Prefer a word that matched in OCR and wasn't already in metadata, falling back to any OCR match.
+  const ocrOnlyWord = words.find((w) => foldedOcr.includes(w) && !metaHaystack.includes(w));
+  const hitWord = ocrOnlyWord ?? words.find((w) => foldedOcr.includes(w));
+  if (!hitWord) return null;
+  // Only show the handwriting snippet when at least one search word came from OCR.
+  if (!ocrOnlyWord) return null;
+  const index = foldedOcr.indexOf(hitWord);
+  if (index < 0) return null;
+  const half = Math.max(20, Math.floor((maxLength - hitWord.length) / 2));
+  let start = Math.max(0, index - half);
+  let end = Math.min(flat.length, start + maxLength);
+  if (end - start < maxLength) start = Math.max(0, end - maxLength);
+  // Snap to word boundaries when possible.
+  if (start > 0) {
+    const space = flat.indexOf(" ", start);
+    if (space > 0 && space < index) start = space + 1;
+  }
+  if (end < flat.length) {
+    const space = flat.lastIndexOf(" ", end);
+    if (space > index + hitWord.length) end = space;
+  }
+  const prefix = start > 0 ? "…" : "";
+  const suffix = end < flat.length ? "…" : "";
+  return `${prefix}${flat.slice(start, end).trim()}${suffix}`;
 }
 
 export function matchesTags(note: Sketchnote, tags: string[]): boolean {

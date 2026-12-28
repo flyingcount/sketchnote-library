@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Vendored pdf.js worker and decoder assets copied by scripts/copy-pdfjs-assets.mjs.
     "public/pdfjs/**",
+    // Vendored tesseract.js OCR worker and WASM core copied by scripts/copy-ocr-assets.mjs.
+    "public/ocr/**",
   ]),
 ]);
 

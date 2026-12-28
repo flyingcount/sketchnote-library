@@ -36,3 +36,6 @@ next-env.d.ts
 
 # pdf.js worker and decoder assets copied from node_modules by scripts/copy-pdfjs-assets.mjs
 /public/pdfjs/
+
+# tesseract.js worker, WASM core, and English model copied by scripts/copy-ocr-assets.mjs
+/public/ocr/

@@ -6,6 +6,7 @@ import {
   formatDate,
   isValidISODate,
   matchesSearch,
+  ocrMatchSnippet,
   normalizeTag,
   normalizeTags,
   tagCounts,
@@ -135,5 +136,30 @@ describe("tag counts", () => {
       { tag: "book", count: 1 },
       { tag: "retro", count: 1 },
     ]);
+  });
+});
+
+describe("handwriting OCR search and snippets", () => {
+  it("matches words inside ocrText case- and accent-insensitively", () => {
+    const withOcr = {
+      ...notes[0],
+      ocrText: "Café visual facilitation with leverage points and feedback loops",
+    };
+    expect(matchesSearch(withOcr, "cafe leverage")).toBe(true);
+    expect(matchesSearch(withOcr, "nonexistent")).toBe(false);
+  });
+
+  it("returns a short handwriting snippet only when the search matched via ocrText", () => {
+    const withOcr = {
+      ...notes[0],
+      ocrText: "Intro paragraph about drawing icons and building a visual vocabulary for talks.",
+    };
+    // Matched in OCR only -> returns snippet
+    const snippet = ocrMatchSnippet(withOcr, "vocabulary");
+    expect(snippet).toContain("vocabulary");
+    // Matched in title -> no redundant handwriting snippet
+    expect(ocrMatchSnippet(withOcr, "sketchnote")).toBeNull();
+    // No OCR text -> null
+    expect(ocrMatchSnippet(notes[0], "vocabulary")).toBeNull();
   });
 });

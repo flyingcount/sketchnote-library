@@ -2,6 +2,9 @@
 
 export type SketchnoteKind = "pdf" | "image";
 
+/** Status of local handwriting OCR for a sketchnote. */
+export type OcrStatus = "done" | "error";
+
 /** Metadata for one scanned sketchnote (a PDF or a single page image). */
 export interface Sketchnote {
   id: string;
@@ -22,10 +25,23 @@ export interface Sketchnote {
   /** ISO timestamps. */
   createdAt: string;
   updatedAt: string;
+  /** Phase 3: extracted handwriting text from local OCR (editable). */
+  ocrText?: string;
+  /** Phase 3: whether OCR has run on this scan ("done" or "error"; undefined = not run yet). */
+  ocrStatus?: OcrStatus;
+  /** Phase 3: ISO timestamp of the last OCR run. */
+  ocrUpdatedAt?: string;
+  /** Phase 3: normalised tag suggestions derived from OCR, excluding tags already on the note. */
+  suggestedTags?: string[];
 }
 
-/** Fields the user can edit. */
-export type SketchnotePatch = Partial<Pick<Sketchnote, "title" | "date" | "source" | "tags" | "notes">>;
+/** Fields the user or local OCR can edit. */
+export type SketchnotePatch = Partial<
+  Pick<
+    Sketchnote,
+    "title" | "date" | "source" | "tags" | "notes" | "ocrText" | "ocrStatus" | "ocrUpdatedAt" | "suggestedTags"
+  >
+>;
 
 export type SortOrder = "newest" | "oldest" | "title";
 
@@ -37,10 +53,8 @@ export interface LibraryQuery {
 }
 
 /**
- * Planned for Phase 2 (Icon Sniper). A hand-drawn icon snipped from a sketchnote page,
- * with the paper removed so only the ink and shading remain. The IndexedDB object store
- * `snipped_icons` already exists so Phase 2 can add icons without a schema migration of
- * the sketchnote stores.
+ * Phase 2 (Icon Sniper). A hand-drawn icon snipped from a sketchnote page,
+ * with the paper removed so only the ink and shading remain.
  */
 export interface SnippedIcon {
   id: string;

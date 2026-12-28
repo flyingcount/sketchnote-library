@@ -127,6 +127,8 @@ export function newId(): string {
   return `sn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+const MAX_OCR_CHARS = 200_000;
+
 /** Clean up editable metadata, keeping sensible fallbacks. */
 export function sanitizePatch(patch: SketchnotePatch, current?: Sketchnote): SketchnotePatch {
   const out: SketchnotePatch = {};
@@ -139,7 +141,19 @@ export function sanitizePatch(patch: SketchnotePatch, current?: Sketchnote): Ske
   }
   if (patch.source !== undefined) out.source = patch.source.trim();
   if (patch.notes !== undefined) out.notes = patch.notes.trim();
-  if (patch.tags !== undefined) out.tags = normalizeTags(patch.tags);
+  const nextTags = patch.tags !== undefined ? normalizeTags(patch.tags) : current?.tags ?? [];
+  if (patch.tags !== undefined) out.tags = nextTags;
+  if (patch.ocrText !== undefined) out.ocrText = patch.ocrText.trim().slice(0, MAX_OCR_CHARS);
+  if (patch.ocrStatus !== undefined) {
+    out.ocrStatus = patch.ocrStatus === "done" || patch.ocrStatus === "error" ? patch.ocrStatus : undefined;
+  }
+  if (patch.ocrUpdatedAt !== undefined) out.ocrUpdatedAt = patch.ocrUpdatedAt;
+  if (patch.suggestedTags !== undefined) {
+    out.suggestedTags = normalizeTags(patch.suggestedTags).filter((t) => !nextTags.includes(t));
+  } else if (patch.tags !== undefined && current?.suggestedTags?.length) {
+    // Drop any suggested tags the user has now accepted onto the sketchnote.
+    out.suggestedTags = current.suggestedTags.filter((t) => !nextTags.includes(t));
+  }
   return out;
 }
 
@@ -179,12 +193,13 @@ export function coerceSketchnote(value: unknown): Sketchnote | null {
   const fileName = typeof value.fileName === "string" ? value.fileName : "";
   const createdAt = typeof value.createdAt === "string" ? value.createdAt : new Date(0).toISOString();
   const date = typeof value.date === "string" && isValidISODate(value.date) ? value.date : createdAt.slice(0, 10);
-  return {
+  const tags = normalizeTags(Array.isArray(value.tags) ? value.tags.map(String) : []);
+  const note: Sketchnote = {
     id: value.id,
     title: typeof value.title === "string" && value.title.trim() ? value.title.trim() : titleFromFilename(fileName),
     date: isValidISODate(date) ? date : todayISODate(),
     source: typeof value.source === "string" ? value.source : "",
-    tags: normalizeTags(Array.isArray(value.tags) ? value.tags.map(String) : []),
+    tags,
     notes: typeof value.notes === "string" ? value.notes : "",
     pageCount: typeof value.pageCount === "number" && value.pageCount >= 1 ? Math.floor(value.pageCount) : 1,
     mimeType,
@@ -194,6 +209,14 @@ export function coerceSketchnote(value: unknown): Sketchnote | null {
     createdAt,
     updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : createdAt,
   };
+  if (typeof value.ocrText === "string") note.ocrText = value.ocrText.trim().slice(0, MAX_OCR_CHARS);
+  if (value.ocrStatus === "done" || value.ocrStatus === "error") note.ocrStatus = value.ocrStatus;
+  if (typeof value.ocrUpdatedAt === "string" && value.ocrUpdatedAt) note.ocrUpdatedAt = value.ocrUpdatedAt;
+  if (Array.isArray(value.suggestedTags)) {
+    const cleaned = normalizeTags(value.suggestedTags.map(String)).filter((t) => !tags.includes(t));
+    if (cleaned.length > 0) note.suggestedTags = cleaned;
+  }
+  return note;
 }
 
 function parseBackupData(value: unknown): Record<string, unknown> {
