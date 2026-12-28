@@ -37,6 +37,7 @@ import { runOcrOnBlob } from "@/lib/ocr-client";
 import { ACCEPT_ATTRIBUTE, MAX_BACKUP_BYTES, validateUpload } from "@/lib/files";
 import { prepareUpload } from "@/lib/pdf";
 import { backupFileName, getStore } from "@/lib/storage";
+import { isStaleEdit, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
 import type { Sketchnote, SketchnotePatch, SortOrder } from "@/lib/types";
 
 type ViewMode = "grid" | "list";
@@ -253,17 +254,9 @@ export function LibraryApp() {
 
   useEffect(() => {
     return onLibraryChange((kind) => {
-      if (kind !== "import") return;
-      void (async () => {
-        await reload();
-        const notes = await getStore().list();
-        const pending = notes.filter((n) => !n.ocrUpdatedAt);
-        if (pending.length === 0) return;
-        const libTags = tagCounts(notes).map((t) => t.tag);
-        void runOcrQueue(pending, libTags);
-      })();
+      if (kind === "import") void reload();
     });
-  }, [reload, runOcrQueue]);
+  }, [reload]);
 
   const addFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -363,6 +356,9 @@ export function LibraryApp() {
   };
 
   const saveEdit = async (note: Sketchnote, patch: SketchnotePatch) => {
+    const latest = await getStore().get(note.id);
+    if (!latest) throw new Error("This sketchnote is no longer in the library.");
+    if (isStaleEdit(note.updatedAt, latest.updatedAt)) throw new Error(STALE_EDIT_MESSAGE);
     await getStore().update(note.id, patch);
     emitLibraryChange("metadata");
     await reload();

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AUTO_SYNC_DEBOUNCE_MS,
   AUTO_SYNC_VISIBILITY_THROTTLE_MS,
+  SYNC_LOCK_KEY,
   SYNC_LOCK_NAME,
   classifySyncFailure,
   createSyncScheduler,
@@ -15,20 +16,18 @@ import {
   type SyncReason,
   type SyncScheduler,
 } from "@/lib/auto-sync";
-import { emitLibrarySyncComplete, onLibraryChange } from "@/lib/library-events";
+import { emitLibraryChange, emitLibrarySyncComplete, onLibraryChange } from "@/lib/library-events";
+import { queueImportedOcr } from "@/lib/imported-ocr";
 import {
+  CONFIG_STORAGE_KEY,
   getValidAccessToken,
   readOneDriveConfig,
   readOneDriveSession,
   writeOneDriveConfig,
 } from "@/lib/onedrive-auth";
-import { tagCounts } from "@/lib/library";
-import { suggestTagsFromOcr } from "@/lib/ocr";
-import { runOcrOnBlob } from "@/lib/ocr-client";
 import { syncWithOneDrive, type OneDriveSyncSummary } from "@/lib/onedrive-sync";
 import { prepareUpload } from "@/lib/pdf";
 import { getStore } from "@/lib/storage";
-import type { Sketchnote } from "@/lib/types";
 
 export interface AutoSyncSnapshot {
   status: AutoSyncStatusKind;
@@ -93,40 +92,6 @@ function releaseCrossTabLock(tabId: string): void {
   releaseSyncLock(localStorageOrNull(), tabId);
 }
 
-async function queueImportedOcr(notes: Sketchnote[]): Promise<void> {
-  if (notes.length === 0) return;
-  const store = getStore();
-  const libraryTags = tagCounts(await store.list()).map((t) => t.tag);
-  for (const target of notes) {
-    try {
-      const blob = await store.getFile(target.id);
-      if (!blob) continue;
-      const ocrText = await runOcrOnBlob(blob, target.mimeType);
-      const latest = (await store.get(target.id)) ?? target;
-      const suggestedTags = suggestTagsFromOcr({
-        ocrText,
-        title: latest.title,
-        source: latest.source,
-        existingTags: latest.tags,
-        libraryTags,
-      });
-      await store.update(target.id, {
-        ocrText,
-        ocrStatus: "done",
-        ocrUpdatedAt: new Date().toISOString(),
-        suggestedTags,
-      });
-    } catch {
-      await store
-        .update(target.id, {
-          ocrStatus: "error",
-          ocrUpdatedAt: new Date().toISOString(),
-        })
-        .catch(() => undefined);
-    }
-  }
-}
-
 export function useAutoSync(): AutoSyncSnapshot & {
   requestManualSync: (onProgress?: (status: string) => void) => Promise<OneDriveSyncSummary>;
   refreshConnection: () => void;
@@ -144,6 +109,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
   const tabIdRef = useRef("tab");
   const lastVisibleSyncRef = useRef(0);
   const lockedRetryRef = useRef(false);
+  const blockedByLockRef = useRef(false);
   const manualWaiters = useRef<
     Array<{
       resolve: (summary: OneDriveSyncSummary) => void;
@@ -177,7 +143,8 @@ export function useAutoSync(): AutoSyncSnapshot & {
       const { session, config } = readSnapshotBits();
       const online = typeof navigator === "undefined" ? true : navigator.onLine;
       const autoOn = isAutoSyncEnabled(config.autoSync);
-      const manual = reason === "manual";
+      const waitingManual = manualWaiters.current.length > 0;
+      const manual = reason === "manual" || waitingManual;
 
       if (!session) {
         setStatus("disconnected");
@@ -199,11 +166,12 @@ export function useAutoSync(): AutoSyncSnapshot & {
       const tabId = tabIdRef.current;
       const locked = await acquireCrossTabLock(tabId);
       if (!locked) {
-        if (manual && !lockedRetryRef.current) {
+        blockedByLockRef.current = true;
+        if (!lockedRetryRef.current) {
           lockedRetryRef.current = true;
           window.setTimeout(() => {
             lockedRetryRef.current = false;
-            schedulerRef.current?.requestSync("manual");
+            schedulerRef.current?.requestSync(manual ? "manual" : "local-change");
           }, 750);
           return;
         }
@@ -212,6 +180,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
         }
         return;
       }
+      blockedByLockRef.current = false;
 
       setStatus("syncing");
       setLastError(null);
@@ -232,11 +201,16 @@ export function useAutoSync(): AutoSyncSnapshot & {
 
         setLastSummary(summary);
         setLastSyncAt(readOneDriveConfig().lastSyncAt);
-        setStatus("done");
-        if (doneTimer.current) clearTimeout(doneTimer.current);
-        doneTimer.current = setTimeout(() => {
-          setStatus((current) => (current === "done" ? "idle" : current));
-        }, 2500);
+        if (summary.errors.length > 0) {
+          setStatus("error");
+          setLastError(summary.errors.join(" "));
+        } else {
+          setStatus("done");
+          if (doneTimer.current) clearTimeout(doneTimer.current);
+          doneTimer.current = setTimeout(() => {
+            setStatus((current) => (current === "done" ? "idle" : current));
+          }, 2500);
+        }
 
         const pulled =
           summary.inboxImported > 0 ||
@@ -249,10 +223,11 @@ export function useAutoSync(): AutoSyncSnapshot & {
         });
         if (summary.importedNotes.length > 0) {
           void queueImportedOcr(summary.importedNotes).then(() => {
+            emitLibraryChange("ocr");
             emitLibrarySyncComplete({ importedNoteIds: [], pulled: true });
           });
         }
-        if (manual) settleManual(summary);
+        if (manualWaiters.current.length > 0) settleManual(summary);
       } catch (err) {
         const message = err instanceof Error ? err.message : "OneDrive sync failed.";
         if (classifySyncFailure(err) === "needs-sign-in") {
@@ -261,7 +236,9 @@ export function useAutoSync(): AutoSyncSnapshot & {
           setStatus("error");
         }
         setLastError(message);
-        if (manual) settleManual(null, err instanceof Error ? err : new Error(message));
+        if (manualWaiters.current.length > 0) {
+          settleManual(null, err instanceof Error ? err : new Error(message));
+        }
       } finally {
         setProgress(null);
         releaseCrossTabLock(tabId);
@@ -338,6 +315,13 @@ export function useAutoSync(): AutoSyncSnapshot & {
     const onStorage = (event: StorageEvent) => {
       if (!event.key || event.key.startsWith("sketchnote-library.onedrive.")) {
         readSnapshotBits();
+      }
+      if (event.key === CONFIG_STORAGE_KEY) {
+        emitLibrarySyncComplete({ importedNoteIds: [], pulled: true });
+      }
+      if (event.key === SYNC_LOCK_KEY && !event.newValue && blockedByLockRef.current) {
+        blockedByLockRef.current = false;
+        scheduler.requestSync(manualWaiters.current.length > 0 ? "manual" : "local-change");
       }
     };
 

@@ -137,6 +137,31 @@ describe("auto-sync scheduler", () => {
     expect(scheduler.isRunning()).toBe(false);
     scheduler.dispose();
   });
+
+  it("keeps a queued manual sync even if a later local change arrives", async () => {
+    let release!: () => void;
+    const first = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reasons: SyncReason[] = [];
+    const run = vi.fn(async (reason: SyncReason) => {
+      reasons.push(reason);
+      if (reasons.length === 1) await first;
+    });
+    const scheduler = createSyncScheduler({ debounceMs: 6000, run });
+
+    scheduler.requestSync("open");
+    await Promise.resolve();
+    scheduler.requestSync("manual");
+    scheduler.notifyLocalChange();
+    scheduler.requestSync("visible");
+    release();
+    await first;
+    await vi.waitFor(() => {
+      expect(reasons).toEqual(["open", "manual"]);
+    });
+    scheduler.dispose();
+  });
 });
 
 describe("auto-sync decisions and lock lease", () => {

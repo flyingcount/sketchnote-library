@@ -146,11 +146,16 @@ export function createSyncScheduler(options: SyncSchedulerOptions): SyncSchedule
     }
   };
 
+  const queueFollowUp = (reason: SyncReason) => {
+    pending = true;
+    // A queued manual Sync now must stay manual so the dialog can finish.
+    if (pendingReason !== "manual" || reason === "manual") pendingReason = reason;
+  };
+
   const start = (reason: SyncReason) => {
     if (disposed) return;
     if (running) {
-      pending = true;
-      pendingReason = reason;
+      queueFollowUp(reason);
       return;
     }
     running = true;
@@ -178,8 +183,7 @@ export function createSyncScheduler(options: SyncSchedulerOptions): SyncSchedule
     notifyLocalChange() {
       if (disposed) return;
       if (running) {
-        pending = true;
-        pendingReason = "local-change";
+        queueFollowUp("local-change");
         return;
       }
       clearDebounce();

@@ -3,7 +3,8 @@
 import { Cloud, RefreshCw } from "lucide-react";
 import { OneDriveDialog } from "./onedrive-dialog";
 import { useAutoSyncContext } from "./auto-sync-provider";
-import { emitLibraryChange } from "@/lib/library-events";
+import { emitLibraryChange, emitLibrarySyncComplete } from "@/lib/library-events";
+import { queueImportedOcr } from "@/lib/imported-ocr";
 import type { Sketchnote } from "@/lib/types";
 
 function formatSyncTime(iso: string | null): string {
@@ -92,7 +93,16 @@ export function OneDriveHeaderControls({ compact = false }: { compact?: boolean 
           onConnectionChange={() => sync.refreshConnection()}
           onSyncComplete={async () => undefined}
           onImportComplete={async (addedNotes: Sketchnote[]) => {
-            if (addedNotes.length > 0) emitLibraryChange("import");
+            if (addedNotes.length === 0) return;
+            emitLibraryChange("import");
+            emitLibrarySyncComplete({
+              importedNoteIds: addedNotes.map((note) => note.id),
+              pulled: true,
+            });
+            void queueImportedOcr(addedNotes).then(() => {
+              emitLibraryChange("ocr");
+              emitLibrarySyncComplete({ importedNoteIds: [], pulled: true });
+            });
           }}
         />
       )}

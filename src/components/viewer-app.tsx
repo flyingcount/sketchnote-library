@@ -26,6 +26,7 @@ import { MetadataFields, valuesFrom, type MetadataValues } from "./metadata-form
 import { emitLibraryChange, onLibrarySyncComplete } from "@/lib/library-events";
 import { openPdf, pdfPageSize, renderPdfPage } from "@/lib/pdf";
 import { getStore } from "@/lib/storage";
+import { isStaleEdit, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
 import { normalizeTags, tagCounts } from "@/lib/library";
 import { suggestTagsFromOcr } from "@/lib/ocr";
 import { runOcrOnBlob } from "@/lib/ocr-client";
@@ -94,6 +95,7 @@ export function ViewerApp() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [draft, setDraft] = useState<MetadataValues | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [ocrDraft, setOcrDraft] = useState("");
   const [ocrRunning, setOcrRunning] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -106,6 +108,10 @@ export function ViewerApp() {
   const [pendingSnip, setPendingSnip] = useState<PixelBuffer | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
+  const noteRef = useRef<Sketchnote | null>(null);
+  const draftRef = useRef<MetadataValues | null>(null);
+  const ocrDraftRef = useRef("");
+  const openedUpdatedAt = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -135,6 +141,7 @@ export function ViewerApp() {
         setNote(found);
         setDraft(valuesFrom(found));
         setOcrDraft(found.ocrText ?? "");
+        openedUpdatedAt.current = found.updatedAt;
         const blob = await store.getFile(id);
         if (!active) return;
         if (!blob) {
@@ -185,6 +192,12 @@ export function ViewerApp() {
   }, [id, requestedPage]);
 
   useEffect(() => {
+    noteRef.current = note;
+    draftRef.current = draft;
+    ocrDraftRef.current = ocrDraft;
+  }, [note, draft, ocrDraft]);
+
+  useEffect(() => {
     return onLibrarySyncComplete((detail) => {
       if (!id || (!detail.pulled && detail.importedNoteIds.length === 0)) return;
       void getStore()
@@ -194,13 +207,26 @@ export function ViewerApp() {
             setStatus("missing");
             return;
           }
+          const currentNote = noteRef.current;
+          const currentDraft = draftRef.current;
+          const saved = currentNote ? valuesFrom(currentNote) : null;
+          const dirty =
+            Boolean(saved && currentDraft) &&
+            (currentDraft!.title !== saved!.title ||
+              currentDraft!.date !== saved!.date ||
+              currentDraft!.source !== saved!.source ||
+              currentDraft!.notes !== saved!.notes ||
+              currentDraft!.tags.join(",") !== saved!.tags.join(",") ||
+              ocrDraftRef.current !== (currentNote?.ocrText ?? ""));
+          if (dirty) return;
           setNote(found);
-          setDraft((current) => (saveState === "saving" ? current : valuesFrom(found)));
+          setDraft(valuesFrom(found));
           setOcrDraft(found.ocrText ?? "");
+          openedUpdatedAt.current = found.updatedAt;
         })
         .catch(() => undefined);
     });
-  }, [id, saveState]);
+  }, [id]);
 
   // Track the available viewing area.
   useLayoutEffect(() => {
@@ -317,15 +343,23 @@ export function ViewerApp() {
   const saveDetails = async () => {
     if (!note || !draft) return;
     setSaveState("saving");
+    setSaveError(null);
     try {
+      const latest = await getStore().get(note.id);
+      if (!latest) throw new Error("This sketchnote is no longer in the library.");
+      if (isStaleEdit(openedUpdatedAt.current ?? note.updatedAt, latest.updatedAt)) {
+        throw new Error(STALE_EDIT_MESSAGE);
+      }
       const updated = await getStore().update(note.id, { ...draft, ocrText: ocrDraft });
       emitLibraryChange("metadata");
       setNote(updated);
       setDraft(valuesFrom(updated));
+      openedUpdatedAt.current = updated.updatedAt;
       setSaveState("saved");
       setTimeout(() => setSaveState("idle"), 2000);
-    } catch {
+    } catch (err) {
       setSaveState("error");
+      setSaveError(err instanceof Error ? err.message : "Could not save");
     }
   };
 
@@ -353,6 +387,7 @@ export function ViewerApp() {
       emitLibraryChange("ocr");
       setNote(updated);
       setOcrDraft(updated.ocrText ?? "");
+      openedUpdatedAt.current = updated.updatedAt;
     } catch {
       if (note) {
         const updated = await getStore()
@@ -360,6 +395,7 @@ export function ViewerApp() {
           .catch(() => note);
         emitLibraryChange("ocr");
         setNote(updated);
+        openedUpdatedAt.current = updated.updatedAt;
       }
     } finally {
       setOcrRunning(null);
@@ -376,6 +412,7 @@ export function ViewerApp() {
       emitLibraryChange("metadata");
       setNote(updated);
       setDraft(valuesFrom(updated));
+      openedUpdatedAt.current = updated.updatedAt;
     } catch {
       // Keep draft updated so user can still save.
     }
@@ -388,6 +425,7 @@ export function ViewerApp() {
       const updated = await getStore().update(note.id, { suggestedTags: nextSuggested });
       emitLibraryChange("metadata");
       setNote(updated);
+      openedUpdatedAt.current = updated.updatedAt;
     } catch {
       // Ignore dismiss failure.
     }
@@ -820,7 +858,7 @@ export function ViewerApp() {
                 {saveState === "saving" ? "Saving…" : "Save details"}
               </button>
               <span role="status" className="text-sm text-ink-soft">
-                {saveState === "saved" ? "Saved" : saveState === "error" ? "Could not save" : ""}
+                {saveState === "saved" ? "Saved" : saveState === "error" ? saveError || "Could not save" : ""}
               </span>
             </div>
 

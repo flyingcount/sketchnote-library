@@ -8,6 +8,7 @@ import { SectionNav } from "./section-nav";
 import { ConfirmDialog } from "./metadata-form";
 import { getStore } from "@/lib/storage";
 import { emitLibraryChange, onLibrarySyncComplete } from "@/lib/library-events";
+import { isStaleEdit, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
 import { normalizeTags } from "@/lib/library";
 import {
   ICON_CATEGORIES,
@@ -47,6 +48,7 @@ function IconEditDialog({
   const [category, setCategory] = useState(icon.category);
   const [tagText, setTagText] = useState(icon.tags.join(", "));
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal();
   }, []);
@@ -63,8 +65,14 @@ function IconEditDialog({
           e.preventDefault();
           if (!label.trim()) return;
           setSaving(true);
-          await onSave({ label, category, tags: normalizeTags(tagText) });
-          ref.current?.close();
+          setError(null);
+          try {
+            await onSave({ label, category, tags: normalizeTags(tagText) });
+            ref.current?.close();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not save this icon.");
+            setSaving(false);
+          }
         }}
         className="space-y-4"
       >
@@ -95,6 +103,11 @@ function IconEditDialog({
           </label>
           <input id="edit-icon-tags" className={inputClass} value={tagText} onChange={(e) => setTagText(e.target.value)} data-testid="edit-icon-tags" />
         </div>
+        {error && (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <button type="button" className="tap rounded-xl border border-line px-4 font-medium hover:bg-paper-deep" onClick={() => ref.current?.close()}>
             Cancel
@@ -447,6 +460,9 @@ export function PaletteApp() {
           icon={editing}
           onClose={() => setEditing(null)}
           onSave={async (patch) => {
+            const latest = await getStore().getIcon(editing.id);
+            if (!latest) throw new Error("This icon is no longer in the palette.");
+            if (isStaleEdit(editing.updatedAt, latest.updatedAt)) throw new Error(STALE_EDIT_MESSAGE);
             await getStore().updateIcon(editing.id, patch);
             emitLibraryChange("icon-edit");
             await reload();
