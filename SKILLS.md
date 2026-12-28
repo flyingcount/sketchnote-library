@@ -4,7 +4,7 @@ Practical rules for people and AI coding agents working on **Sketchnote Library*
 
 ## 1. Modularity and boundaries
 
-- **Pure domain logic lives in `src/lib/`.** Tag normalisation, search, sorting, dates, and file checks (`library.ts`, `files.ts`) and viewer maths (`viewer.ts`) must not touch React, the DOM, or storage, so they stay unit-testable.
+- **Pure domain logic lives in `src/lib/`.** Tag normalisation, search, sorting, dates, and file checks (`library.ts`, `files.ts`), viewer maths (`viewer.ts`), and practice deck/session helpers (`practice.ts`) must not touch React, the DOM, or storage, so they stay unit-testable.
 - **Storage goes through the `SketchnoteStore` interface** (`src/lib/storage.ts`). UI components call `getStore()` and never open IndexedDB directly. A future cloud-sync adapter (for example Supabase) implements the same interface.
 - **Canvas and PDF processing** lives in dedicated helpers (`src/lib/pdf.ts`, `src/lib/snip-cleanup.ts`, the Phase 4B scanner modules `scan-detect.ts`, `scan-warp.ts`, and `scan-cleanup.ts`, and the Phase 4D modules `icon-recolor.ts`, `icon-trace.ts`, and `zip.ts`). Keep pixel algorithms pure where possible (operate on `ImageData`-like buffers) so they can be tested without a browser.
 - **UI components stay thin** (`src/components/`). They render state and call domain and storage functions; they do not contain business rules.
@@ -43,8 +43,9 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **Ink recolour** | (Phase 4D) A non-destructive Palette preview and export tint (Original, Charcoal, Navy, Terracotta, White). The stored IconSnip PNG is never rewritten. Last choice is kept in `sketchnote-library.palette.ink.v1`. |
 | **Icon SVG** | (Phase 4D) A PowerPoint-ready vector tracing of an IconSnip, generated on demand from the master PNG. Paths use a tight `viewBox` and a single fill; no embedded raster. |
 | **Icon ZIP** | (Phase 4D) A store-mode ZIP of the Palette icons currently visible, as PNG, SVG, or both, in the selected ink colour. |
+| **Practice** | (Phase 4E) Visual vocabulary recall of the user's own Palette icons at `/practice`. Per-icon scores live in `sketchnote-library.practice.stats.v1` and are not synced. |
 
-Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`. Palette ink preference: `sketchnote-library.palette.ink.v1`.
+Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`. Palette ink preference: `sketchnote-library.palette.ink.v1`. Practice stats: `sketchnote-library.practice.stats.v1` (device-only, not synced).
 
 ## 4. Testing and verification
 
@@ -65,7 +66,7 @@ Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `th
 - Support keyboard (arrow keys, Page Up / Down, Home / End, + / −) and screen readers (labels on icon buttons, `aria-pressed`, live regions for status messages).
 - Keep visible focus styles and sufficient colour contrast.
 - Layouts must work in portrait and landscape on phone, iPad, and desktop, and respect safe-area insets.
-- **Offline first**: the Library, viewer, Palette, Cheat-sheets, and the Scan page flow must open without a connection after the first visit.
+- **Offline first**: the Library, viewer, Palette, Cheat-sheets, Practice, and the Scan page flow must open without a connection after the first visit.
 
 ## 6. Git and pull request hygiene
 

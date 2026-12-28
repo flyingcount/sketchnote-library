@@ -17,7 +17,7 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 - **Edit and delete:** edit details from the library or beside the viewer; delete asks for confirmation first.
 - **Viewer:** Previous / Next, "Page X of Y", arrow keys, swipe and edge taps on touch screens, zoom (+, −, 100%, Fit width, Fit page), and a **Paper boost** toggle that brightens dull scans without changing the file.
 - **Backup:** export the whole library to one JSON file and import it again (newer copies win, nothing is duplicated).
-- **Offline app:** installable PWA with an offline indicator. Your library, viewer, Icon Palette, and printable Cheat-sheets open without a connection.
+- **Offline app:** installable PWA with an offline indicator. Your library, viewer, Icon Palette, printable Cheat-sheets, and Practice open without a connection.
 
 ### Phase 2: Icon Sniper and Icon Palette
 
@@ -118,6 +118,33 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 5. Tap **Export ZIP**. A file named like `sketchnote-icons-2026-12-28.zip` is saved.
 6. Open the ZIP on your computer. PNG files sit in folders named after the icon categories. If you chose **PNG + SVG**, the SVG files are in an extra `svg` folder.
 
+### Phase 4E: Visual vocabulary practice
+
+- **Practice (`/practice`):** tap **Practice** in the top bar. You see the name of one of your own Palette icons. Sketch it on paper (or picture it), then reveal the original drawing and mark **Got it** or **Practice again**.
+- You can practise every icon, or only one category, or icons with certain tags. Session length can be 10 cards, 20 cards, or all matching icons.
+- **Practice again** puts that icon back a few cards later, so tricky drawings come round again in the same session. At the end you can tap **Practice the tricky ones again**.
+- Practice scores stay on this device only. They are **not** copied into backups and **not** synced to OneDrive.
+
+## Practise drawing your icons
+
+1. Open Sketchnote Library.
+2. If you have not snipped any icons yet, open a sketchnote, tap **Snip icon**, and save a few drawings to the Palette.
+3. Tap **Practice** in the top bar.
+4. If the page says there are no icons yet, tap **Open Icon Palette**, then come back to **Practice**.
+5. Tap a **category** if you only want that group. Leave **All categories** selected to use every icon.
+6. Tap one or more **tags** if you want a smaller set. Tap a tag again to turn it off.
+7. Tap **10 cards**, **20 cards**, or **All matching**.
+8. Tap **Start practice**.
+9. Read the icon name (and its category and tags). On paper, sketch that icon from memory.
+10. Tap **Reveal** (or press the Space bar or Enter). Your original snipped drawing appears.
+11. If you remembered it well, tap **Got it** (or press the Right arrow or **G**).
+12. If you want another try later in this session, tap **Practice again** (or press the Left arrow or **A**). That icon comes back a few cards later.
+13. Keep going until the session ends. The last screen shows how many times you tapped **Got it** and **Practice again**.
+14. If some icons were tricky, tap **Practice the tricky ones again**.
+15. Tap **Back to setup** to choose a different category, tags, or session length.
+
+On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it, and Practice again buttons stay large enough to tap. Practice still works if you reload the page with no internet, after you have opened the app once while online.
+
 ## Scan a paper page with the camera
 
 1. Open Sketchnote Library.
@@ -143,7 +170,8 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 | **Phase 4A** | Automatic OneDrive sync: PC, iPad, and phone stay in sync without tapping **Sync now**, with an Auto-sync switch and a quiet status next to the OneDrive button. |
 | **Phase 4B** | Built-in camera scanner: photograph a paper page, drag the four corners, straighten and clean it, and save it into the library. |
 | **Phase 4C** | Notebooks / Collections: group sketchnotes into notebooks such as Books, Meetings, Talks, and Music, and filter the gallery by notebook. |
-| **Phase 4D (this release)** | One-tap ink recolouring on the Icon Palette, PowerPoint-ready SVG download, and bulk ZIP export of the icons currently showing. |
+| **Phase 4D** | One-tap ink recolouring on the Icon Palette, PowerPoint-ready SVG download, and bulk ZIP export of the icons currently showing. |
+| **Phase 4E (this release)** | Visual vocabulary practice at `/practice`: recall and sketch your own Palette icons, reveal the drawing, and repeat the tricky ones. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
