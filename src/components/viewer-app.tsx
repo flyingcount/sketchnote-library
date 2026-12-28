@@ -219,19 +219,34 @@ export function ViewerApp() {
           const currentNote = baselineRef.current ?? noteRef.current;
           const currentDraft = draftRef.current;
           const saved = currentNote ? valuesFrom(currentNote) : null;
-          const dirty =
+          const metadataDirty =
             Boolean(saved && currentDraft) &&
             (currentDraft!.title !== saved!.title ||
               currentDraft!.date !== saved!.date ||
               currentDraft!.source !== saved!.source ||
               currentDraft!.notes !== saved!.notes ||
-              currentDraft!.tags.join(",") !== saved!.tags.join(",") ||
-              ocrDraftRef.current !== (currentNote?.ocrText ?? ""));
-          if (dirty) return;
-          rememberBaseline(found);
-          setNote(found);
-          applyDraft(valuesFrom(found));
-          applyOcrDraft(found.ocrText ?? "");
+              currentDraft!.tags.join(",") !== saved!.tags.join(","));
+          const ocrDirty = ocrDraftRef.current !== (currentNote?.ocrText ?? "");
+          if (!metadataDirty && !ocrDirty) {
+            rememberBaseline(found);
+            setNote(found);
+            applyDraft(valuesFrom(found));
+            applyOcrDraft(found.ocrText ?? "");
+            return;
+          }
+          if (!ocrDirty) {
+            applyOcrDraft(found.ocrText ?? "");
+            setNote(found);
+            if (baselineRef.current) {
+              baselineRef.current = {
+                ...baselineRef.current,
+                ocrText: found.ocrText,
+                ocrStatus: found.ocrStatus,
+                ocrUpdatedAt: found.ocrUpdatedAt,
+                suggestedTags: found.suggestedTags,
+              };
+            }
+          }
         })
         .catch(() => undefined);
     });
@@ -360,11 +375,19 @@ export function ViewerApp() {
       if (metadataDiffers(baseline, latest)) {
         throw new Error(STALE_EDIT_MESSAGE);
       }
-      const updated = await getStore().update(note.id, { ...draft, ocrText: ocrDraft });
+      const ocrEdited = ocrDraft !== (baseline.ocrText ?? "");
+      if (ocrEdited && (latest.ocrText ?? "") !== (baseline.ocrText ?? "")) {
+        throw new Error(STALE_EDIT_MESSAGE);
+      }
+      const updated = await getStore().update(
+        note.id,
+        ocrEdited ? { ...draft, ocrText: ocrDraft } : { ...draft },
+      );
       emitLibraryChange("metadata");
       rememberBaseline(updated);
       setNote(updated);
       applyDraft(valuesFrom(updated));
+      applyOcrDraft(updated.ocrText ?? "");
       setSaveState("saved");
       setTimeout(() => setSaveState("idle"), 2000);
     } catch (err) {
