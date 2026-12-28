@@ -86,16 +86,88 @@ export function iconTagCounts(icons: SnippedIcon[]): CountPill[] {
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
-/** Clean download file name from an icon's name, e.g. "Light bulb!" → "light-bulb.png". */
-export function iconFileName(label: string): string {
-  const slug = label
+const UNSAFE_FILE_CHARS = /[/\\:*?"<>|\u0000-\u001f\u007f]/g;
+
+function kebabSlug(value: string, max = 60): string {
+  const slug = value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(UNSAFE_FILE_CHARS, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
-  return `${slug || "icon"}.png`;
+    .slice(0, max);
+  return slug;
+}
+
+/** Clean download file name from an icon's name, e.g. "Light bulb!" → "light-bulb.png". */
+export function iconFileName(label: string): string {
+  return `${kebabSlug(label) || "icon"}.png`;
+}
+
+/** SVG download name for one icon, e.g. "Light bulb!" → "light-bulb.svg". */
+export function iconSvgFileName(label: string): string {
+  return `${kebabSlug(label) || "icon"}.svg`;
+}
+
+export type IconZipFormat = "png" | "svg" | "both";
+
+export const ICON_ZIP_FORMATS: { value: IconZipFormat; label: string }[] = [
+  { value: "png", label: "PNG" },
+  { value: "svg", label: "SVG" },
+  { value: "both", label: "PNG + SVG" },
+];
+
+const ZIP_PATH_MAX = 80;
+
+function capZipPath(folder: string, stem: string, ext: string, suffix = ""): string {
+  const extra = suffix ? `-${suffix}` : "";
+  let path = `${folder}/${stem}${extra}.${ext}`;
+  if (path.length <= ZIP_PATH_MAX) return path;
+  const budget = Math.max(1, ZIP_PATH_MAX - folder.length - extra.length - ext.length - 2);
+  const trimmed = stem.slice(0, budget).replace(/-+$/g, "") || "icon";
+  path = `${folder}/${trimmed}${extra}.${ext}`;
+  return path.slice(0, ZIP_PATH_MAX);
+}
+
+/**
+ * ZIP entry path for one icon: `category/label.png`, lowercased-kebab, unsafe
+ * characters stripped, de-duplicated with `-2`, `-3`, …, and capped near 80 chars.
+ * `used` is mutated with the chosen name.
+ */
+export function safeIconFileName(
+  icon: Pick<SnippedIcon, "label" | "category">,
+  used: Set<string>,
+): string {
+  const folder = kebabSlug(icon.category, 40) || "other";
+  const stem = kebabSlug(icon.label, 60) || "icon";
+  let n = 1;
+  let name = capZipPath(folder, stem, "png");
+  while (used.has(name)) {
+    n += 1;
+    name = capZipPath(folder, stem, "png", String(n));
+  }
+  used.add(name);
+  return name;
+}
+
+/** Swap a `.png` ZIP path to `.svg`, optionally nesting under `svg/` when both formats are packed. */
+export function zipSvgEntryName(pngPath: string, bothFormats: boolean): string {
+  const svg = pngPath.replace(/\.png$/i, ".svg");
+  return bothFormats ? `svg/${svg}` : svg;
+}
+
+/** Download name for a bulk icon export, e.g. `sketchnote-icons-2026-12-28.zip`. */
+export function iconZipFileName(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `sketchnote-icons-${y}-${m}-${d}.zip`;
+}
+
+/** Bulk ZIP export is only available when at least one icon is visible. */
+export function canExportIconZip(visibleCount: number): boolean {
+  return visibleCount > 0;
 }
 
 /** Link back to the page an icon was snipped from. */

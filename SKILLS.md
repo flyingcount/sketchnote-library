@@ -6,7 +6,7 @@ Practical rules for people and AI coding agents working on **Sketchnote Library*
 
 - **Pure domain logic lives in `src/lib/`.** Tag normalisation, search, sorting, dates, and file checks (`library.ts`, `files.ts`) and viewer maths (`viewer.ts`) must not touch React, the DOM, or storage, so they stay unit-testable.
 - **Storage goes through the `SketchnoteStore` interface** (`src/lib/storage.ts`). UI components call `getStore()` and never open IndexedDB directly. A future cloud-sync adapter (for example Supabase) implements the same interface.
-- **Canvas and PDF processing** lives in dedicated helpers (`src/lib/pdf.ts`, `src/lib/snip-cleanup.ts`, and the Phase 4B scanner modules `scan-detect.ts`, `scan-warp.ts`, and `scan-cleanup.ts`). Keep pixel algorithms pure where possible (operate on `ImageData`-like buffers) so they can be tested without a browser.
+- **Canvas and PDF processing** lives in dedicated helpers (`src/lib/pdf.ts`, `src/lib/snip-cleanup.ts`, the Phase 4B scanner modules `scan-detect.ts`, `scan-warp.ts`, and `scan-cleanup.ts`, and the Phase 4D modules `icon-recolor.ts`, `icon-trace.ts`, and `zip.ts`). Keep pixel algorithms pure where possible (operate on `ImageData`-like buffers) so they can be tested without a browser.
 - **UI components stay thin** (`src/components/`). They render state and call domain and storage functions; they do not contain business rules.
 - **Stay separate** from Sheet Music Library and Practice Pal. Do not import their code or share their databases, accounts, or storage keys.
 - **Automatic OneDrive sync** lives in `src/lib/auto-sync.ts` (pure scheduler, lock lease, and “should sync” helpers) and `src/lib/library-events.ts`. UI emits `emitLibraryChange` after successful store writes. The hook in `src/components/use-auto-sync.ts` is the only place that wires those helpers to tokens and `syncWithOneDrive`.
@@ -40,8 +40,11 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **Auto-sync** | (Phase 4A) Quiet OneDrive sync on open, on return to the app, and shortly after local library changes. Default on when connected. |
 | **Scan page** | (Phase 4B) Built-in camera scanner: photograph a paper page, straighten the four corners, clean the paper, and save a JPEG Sketchnote tagged `scan`. |
 | **Notebook** | (Phase 4C) A named collection of Sketchnotes, such as Books, Meetings, Talks, or Music. A Sketchnote belongs to at most one Notebook; otherwise it is Unfiled. Stored in `notebooks`. |
+| **Ink recolour** | (Phase 4D) A non-destructive Palette preview and export tint (Original, Charcoal, Navy, Terracotta, White). The stored IconSnip PNG is never rewritten. Last choice is kept in `sketchnote-library.palette.ink.v1`. |
+| **Icon SVG** | (Phase 4D) A PowerPoint-ready vector tracing of an IconSnip, generated on demand from the master PNG. Paths use a tight `viewBox` and a single fill; no embedded raster. |
+| **Icon ZIP** | (Phase 4D) A store-mode ZIP of the Palette icons currently visible, as PNG, SVG, or both, in the selected ink colour. |
 
-Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`.
+Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`. Palette ink preference: `sketchnote-library.palette.ink.v1`.
 
 ## 4. Testing and verification
 
