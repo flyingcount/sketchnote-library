@@ -5,7 +5,7 @@
 Sketchnote Library is a standalone, public (MIT) web app for people who sketchnote on **real paper**. Drawing apps are not good enough for the feel of pen, pencil, and shading on paper, so the drawing stays on paper. The app takes over everything after the scan:
 
 1. **Draw and shade on paper.**
-2. **Scan** the page to a PDF, or photograph it (PNG, JPG, WebP).
+2. **Scan** the page to a PDF, photograph it (PNG, JPG, WebP), or use **Scan page** in the app to photograph, straighten, and clean it.
 3. **Organise, search, and read** the scans in a library that works offline on iPad, phone, and PC.
 4. **Snip reusable icons** out of those scans (Phase 2): hand-drawn icons become transparent stamps in a personal palette that can be copied or printed as a reference sheet.
 
@@ -81,6 +81,13 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - Failures never open a dialog by themselves. Offline skips quietly. An expired sign-in shows **Sign in again** on the OneDrive button. Graph errors show **Sync issue**, with details in the OneDrive dialog.
 - v1 OneDrive manifests (`MANIFEST_VERSION = 1`) and v1 config in `sketchnote-library.onedrive.config.v1` stay readable.
 
+## 5b. Phase 4B: Built-in camera scanner
+
+- **Scan page** in the Library header opens a client-side scanner. Capture uses a live `getUserMedia` view when the browser allows it, plus a file input (`accept="image/*"`, with `capture="environment"` as a camera fallback). Missing cameras never crash the app; camera tracks stop when the dialog closes.
+- Review: auto-detected page quad with four draggable corners (44 px handles, pointer and arrow-key nudge), **Rotate 90°**, **Paper boost** (on by default), **Retake**, **Add page**, and **Save**.
+- Save writes one JPEG image Sketchnote per page (quality about 0.9, long edge capped near 3500 px), titled `Scan YYYY-MM-DD (n)`, tagged `scan`. Output still passes `validateUpload`, uses the existing thumbnail path, queues local OCR, and emits a library change so Phase 4A auto-sync can upload it.
+- Detection, perspective warp, rotation, and paper whitening live in `src/lib/scan-*.ts` as pure `PixelBuffer` algorithms. No new network destinations, stores, or backup fields.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)
@@ -129,4 +136,4 @@ Icon categories: People, Arrows & Connectors, Frames & Banners, Concepts, Object
 - Accounts or a Sketchnote Library server. Optional OneDrive sync uses the user's own Microsoft account and stays in the browser.
 - Sharing with other people or public galleries.
 - Coupling with Sheet Music Library or Practice Pal.
-- Editing or rewriting the original scan. Display tweaks such as Paper boost are non-destructive.
+- Editing or rewriting a scan that is already in the library. Display tweaks such as Paper boost are non-destructive. A new camera scan is saved as its own JPEG.

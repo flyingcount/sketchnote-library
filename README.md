@@ -11,6 +11,7 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 ## What it does
 
 - **Add scans:** upload scanned PDFs and page photos (PNG, JPG, WebP), several at a time, by drag-and-drop or the file picker. Each sketchnote gets a crisp first-page thumbnail.
+- **Scan page:** photograph a paper page with the phone or tablet camera, straighten it, clean the paper, and save it straight into the library.
 - **Details:** title (taken from the file name), date (today by default), source (book, talk, podcast, meeting), tags, and a short note.
 - **Find things:** gallery or list view, live search across title, source, tags, notes, and extracted handwriting (OCR), tag filter pills with counts, and sorting (newest first, oldest first, title A–Z).
 - **Edit and delete:** edit details from the library or beside the viewer; delete asks for confirmation first.
@@ -36,6 +37,31 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 - **Local handwriting OCR search:** each newly uploaded scan is automatically indexed once on your device using a local same-origin OCR engine (your scans never leave your device, and OCR works offline once loaded). Search the library for words written inside your scans and see a highlighted handwriting snippet on matching cards.
 - **Editable text & auto-tag suggestions:** open any sketchnote's **Details** panel in the viewer to run or re-run OCR, fix any misread words in the extracted text, and accept or dismiss suggested tags with one tap. Existing scans can also be indexed in one tap using **Scan handwriting** in the library.
 
+### Phase 4B: Built-in phone and tablet camera scanner
+
+- **Scan page:** in the Library, tap **Scan page** (camera icon) next to **Add**.
+- **Take the photo:** if the browser can open the camera, a live view appears with a large shutter button. You can also tap **Take photo** (opens the device camera) or **Choose a photo** (picks a picture already on the device). If the camera is missing or blocked, those photo buttons still work.
+- **Straighten the page:** drag the four round corners onto the corners of the paper. You can also tap a corner and nudge it with the arrow keys. Tap **Rotate 90°** if the page is sideways.
+- **Paper boost:** this is on by default. It lightens grey or warm photographed paper toward white and keeps dark ink dark. Tap it to turn it off.
+- **More than one page:** tap **Add page** to keep the current page and photograph the next one. Each page is saved as its own sketchnote.
+- **Save:** tap **Save**. Each page is stored as a JPEG in the library, titled like **Scan 2026-12-28 (1)**, with the tag **scan**. Handwriting search then runs on the device, the same as for uploaded scans. If Auto-sync is on, the new pages upload to OneDrive a few seconds later.
+- Closing the scanner turns the camera off. Photos stay on this device; nothing is sent to a Sketchnote Library server.
+
+## Scan a paper page with the camera
+
+1. Open Sketchnote Library.
+2. Tap **Scan page** in the top bar (the camera icon, next to **Add**).
+3. If the browser asks to use the camera, tap **Allow**.
+4. Hold the phone or tablet above the paper page so the whole page is in view.
+5. Tap the large round **shutter** button. If you do not see a live camera, tap **Take photo** or **Choose a photo**.
+6. Drag each of the four round corners so they sit on the corners of the paper.
+7. If the page is sideways, tap **Rotate 90°** until it is the right way up.
+8. Leave **Paper boost** on unless you want the original photo colours.
+9. To scan another page now, tap **Add page**, then photograph the next page.
+10. Tap **Save**.
+11. Close the scanner if it is still open. The new card (or cards) appears in the library, titled like **Scan** and today’s date.
+12. Tap the card to open it in the viewer. You can snip icons from it, edit its details, and search its handwriting after a short wait.
+
 ## Roadmap
 
 | Phase | What it adds |
@@ -43,7 +69,8 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 | **Phase 1** | Sketchnote library: upload PDFs and page images, thumbnails, tags, search, sort, viewer with paper-contrast boost, backup, installable offline PWA. |
 | **Phase 2** | **Icon Sniper:** snip hand-drawn icons from scanned pages with a rectangle or freehand lasso. The paper is removed smoothly into transparency while pencil and marker shading is kept, the snip is trimmed tightly to the outermost strokes, and a quick eraser removes stray marks. Snips go into a tagged **Icon Palette**, linked back to the source page, with one-tap copy as a transparent PNG. |
 | **Phase 3** | Printable A4 / US Letter icon cheat-sheets (print / Save as PDF and PNG download), and local on-device handwriting OCR search with editable extracted text and one-tap automatic tag suggestions. |
-| **Phase 4A (this release)** | Automatic OneDrive sync: PC, iPad, and phone stay in sync without tapping **Sync now**, with an Auto-sync switch and a quiet status next to the OneDrive button. |
+| **Phase 4A** | Automatic OneDrive sync: PC, iPad, and phone stay in sync without tapping **Sync now**, with an Auto-sync switch and a quiet status next to the OneDrive button. |
+| **Phase 4B (this release)** | Built-in camera scanner: photograph a paper page, drag the four corners, straighten and clean it, and save it into the library. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
