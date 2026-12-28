@@ -55,6 +55,24 @@ describe("onedrive-auth", () => {
     expect(readOneDriveConfig(memoryStorage()).syncFolder).toBe("Sketchnote Library");
   });
 
+  it("keeps v1 OneDrive config readable and treats missing autoSync as on", () => {
+    const store = memoryStorage();
+    store.setItem(
+      "sketchnote-library.onedrive.config.v1",
+      JSON.stringify({ customClientId: "abc", syncFolder: "Sketchnote Library", lastSyncAt: null }),
+    );
+    const loaded = readOneDriveConfig(store);
+    expect(loaded.customClientId).toBe("abc");
+    expect(loaded.autoSync).toBeUndefined();
+    const saved = writeOneDriveConfig({ lastSyncAt: "2026-12-28T00:00:00.000Z" }, store);
+    expect(saved.autoSync).toBeUndefined();
+    expect(saved.lastSyncAt).toBe("2026-12-28T00:00:00.000Z");
+    writeOneDriveConfig({ autoSync: false }, store);
+    expect(readOneDriveConfig(store).autoSync).toBe(false);
+    writeOneDriveConfig({ autoSync: true }, store);
+    expect(readOneDriveConfig(store).autoSync).toBe(true);
+  });
+
   it("builds a valid Microsoft PKCE authorize URL", () => {
     const url = new URL(
       buildAuthorizeUrl({

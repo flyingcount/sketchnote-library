@@ -40,13 +40,14 @@ import {
 } from "@/lib/onedrive-graph";
 import {
   formatSyncSummary,
-  syncWithOneDrive,
   validateDownloadedBytes,
   type OneDriveSyncSummary,
 } from "@/lib/onedrive-sync";
 import { prepareUpload } from "@/lib/pdf";
 import { getStore } from "@/lib/storage";
 import type { Sketchnote } from "@/lib/types";
+import { useOptionalAutoSyncContext } from "./auto-sync-provider";
+import { isAutoSyncEnabled } from "@/lib/auto-sync";
 
 interface Breadcrumb {
   id: string;
@@ -74,6 +75,7 @@ export function OneDriveDialog({
   onConnectionChange,
 }: OneDriveDialogProps) {
   const envClientId = getEnvClientId();
+  const autoSync = useOptionalAutoSyncContext();
   const [config, setConfig] = useState<OneDriveConfig>(() => readOneDriveConfig());
   const [session, setSession] = useState<OneDriveSession | null>(() => readOneDriveSession());
   const [clientIdDraft, setClientIdDraft] = useState(() => config.customClientId);
@@ -177,21 +179,17 @@ export function OneDriveDialog({
 
   const handleSyncNow = async () => {
     if (!online || busy) return;
-    const syncFolder = commitSyncFolder();
+    commitSyncFolder();
     setBusy(true);
     setErrorText(null);
     setSummaryText(null);
     setWarnings([]);
     setStatusText("Connecting to OneDrive…");
     try {
-      const token = await getValidAccessToken();
-      const summary = await syncWithOneDrive({
-        accessToken: token,
-        syncFolder,
-        store: getStore(),
-        prepareFile: prepareUpload,
-        onProgress: (msg) => setStatusText(msg),
-      });
+      if (!autoSync) {
+        throw new Error("OneDrive sync is not ready yet.");
+      }
+      const summary = await autoSync.requestManualSync((msg) => setStatusText(msg));
       setConfig(readOneDriveConfig());
       setSummaryText(formatSyncSummary(summary));
       setWarnings(summary.errors);
@@ -202,6 +200,15 @@ export function OneDriveDialog({
       setStatusText(null);
       setBusy(false);
     }
+  };
+
+  const autoSyncOn = isAutoSyncEnabled(config.autoSync);
+
+  const toggleAutoSync = () => {
+    const next = !autoSyncOn;
+    const saved = writeOneDriveConfig({ autoSync: next });
+    setConfig(saved);
+    autoSync?.setAutoSyncEnabled(next);
   };
 
   const loadFolder = async (folderId: string) => {
@@ -391,13 +398,13 @@ export function OneDriveDialog({
             </div>
           )}
 
-          {errorText && (
+          {(errorText || autoSync?.lastError) && (
             <p
               role="alert"
               className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-800"
               data-testid="onedrive-error"
             >
-              {errorText}
+              {errorText || autoSync?.lastError}
             </p>
           )}
 
@@ -656,6 +663,32 @@ export function OneDriveDialog({
                   <p className="text-xs text-ink-faint" data-testid="onedrive-last-sync">
                     Last sync: {formatSyncTime(config.lastSyncAt)}
                   </p>
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <div>
+                      <p className="text-sm font-medium text-ink">Auto-sync</p>
+                      <p className="text-xs text-ink-faint">
+                        Keep this device in sync when you open the app and after you make changes.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoSyncOn}
+                      aria-label="Auto-sync"
+                      disabled={busy}
+                      onClick={toggleAutoSync}
+                      className={`tap relative inline-flex h-11 w-14 shrink-0 items-center rounded-full border px-1 transition ${
+                        autoSyncOn ? "border-accent bg-accent" : "border-line bg-paper-deep"
+                      }`}
+                      data-testid="onedrive-autosync-toggle"
+                    >
+                      <span
+                        className={`h-8 w-8 rounded-full bg-white shadow transition ${
+                          autoSyncOn ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -701,8 +734,9 @@ export function OneDriveDialog({
 
               <p className="text-xs leading-relaxed text-ink-faint">
                 Tip: Drop any PDF or image scan into your OneDrive{" "}
-                <span className="font-medium text-ink-soft">{config.syncFolder}</span> folder, then tap{" "}
-                <span className="font-medium text-ink-soft">Sync now</span> to pull it into your library.
+                <span className="font-medium text-ink-soft">{config.syncFolder}</span> folder. With Auto-sync
+                on, it is pulled in automatically; you can still tap{" "}
+                <span className="font-medium text-ink-soft">Sync now</span> at any time.
               </p>
             </div>
           )}
