@@ -254,6 +254,24 @@ export function OneDriveDialog({
     });
   };
 
+  const supportedFileIds = folderItems
+    .filter((item) => !item.isFolder && isSupportedSketchnoteName(item.name))
+    .map((item) => item.id);
+  const allSupportedSelected =
+    supportedFileIds.length > 0 && supportedFileIds.every((id) => selectedIds.has(id));
+
+  const toggleSelectAll = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allSupportedSelected) {
+        for (const id of supportedFileIds) next.delete(id);
+      } else {
+        for (const id of supportedFileIds) next.add(id);
+      }
+      return next;
+    });
+  };
+
   const handleImportSelected = async () => {
     if (!online || busy || selectedIds.size === 0) return;
     const chosen = folderItems.filter((item) => !item.isFolder && selectedIds.has(item.id));
@@ -420,6 +438,25 @@ export function OneDriveDialog({
                   </span>
                 ))}
               </nav>
+
+              {!loadingFolder && supportedFileIds.length > 0 && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-ink-faint">
+                    {supportedFileIds.length} PDF / image file{supportedFileIds.length === 1 ? "" : "s"} here
+                  </span>
+                  <button
+                    type="button"
+                    className="tap flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 text-sm font-medium text-ink hover:bg-paper-deep disabled:opacity-40"
+                    disabled={busy || loadingFolder}
+                    onClick={toggleSelectAll}
+                    aria-pressed={allSupportedSelected}
+                    data-testid="onedrive-select-all"
+                  >
+                    <Check aria-hidden className="h-4 w-4 text-accent" />
+                    {allSupportedSelected ? "Deselect all" : "Select all"}
+                  </button>
+                </div>
+              )}
 
               {loadingFolder ? (
                 <p className="py-8 text-center text-sm text-ink-soft">Loading folder…</p>
