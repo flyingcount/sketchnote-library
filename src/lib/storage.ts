@@ -6,7 +6,8 @@
  * cloud-sync store (for example Supabase) can be added later behind the same interface.
  */
 import { isValidISODate, kindForMime, normalizeTags, titleFromFilename, todayISODate } from "./library";
-import type { Sketchnote, SketchnotePatch, SnippedIcon } from "./types";
+import { normalizeCategory } from "./palette";
+import type { Sketchnote, SketchnotePatch, SnippedIcon, SnippedIconPatch } from "./types";
 
 export const DB_NAME = "sketchnote-library";
 export const DB_VERSION = 1;
@@ -40,11 +41,30 @@ export interface BackupEntry {
   thumbnail: string | null;
 }
 
+export interface IconBackupEntry {
+  icon: Omit<SnippedIcon, "blob">;
+  /** Transparent PNG as a data: URL. */
+  png: string;
+}
+
 export interface LibraryBackup {
   format: "sketchnote-library-backup";
   version: 1;
   exportedAt: string;
   sketchnotes: BackupEntry[];
+  /** Phase 2 IconSnips. Missing in Phase 1 backups. */
+  snippedIcons?: IconBackupEntry[];
+}
+
+export interface SnippedIconInput {
+  sketchnoteId: string;
+  page: number;
+  label: string;
+  category?: string;
+  tags?: string[] | string;
+  width: number;
+  height: number;
+  blob: Blob;
 }
 
 export interface ImportResult {
@@ -66,6 +86,13 @@ export interface SketchnoteStore {
   importBackup(backup: unknown): Promise<ImportResult>;
   /** Ask the browser to keep this site's storage even when space runs low. */
   requestPersistence?(): Promise<boolean>;
+  // Phase 2: IconSnips in the snipped_icons store.
+  listIcons(): Promise<SnippedIcon[]>;
+  getIcon(id: string): Promise<SnippedIcon | null>;
+  addIcon(input: SnippedIconInput): Promise<SnippedIcon>;
+  updateIcon(id: string, patch: SnippedIconPatch): Promise<SnippedIcon>;
+  deleteIcon(id: string): Promise<void>;
+  listSnippedIcons(sketchnoteId: string): Promise<SnippedIcon[]>;
 }
 
 interface BlobRecord {
@@ -169,7 +196,7 @@ export function coerceSketchnote(value: unknown): Sketchnote | null {
   };
 }
 
-export function parseBackup(value: unknown): BackupEntry[] {
+function parseBackupData(value: unknown): Record<string, unknown> {
   let data = value;
   if (typeof data === "string") {
     try {
@@ -181,8 +208,13 @@ export function parseBackup(value: unknown): BackupEntry[] {
   if (!isRecord(data) || data.format !== "sketchnote-library-backup" || !Array.isArray(data.sketchnotes)) {
     throw new BackupFormatError();
   }
+  return data;
+}
+
+export function parseBackup(value: unknown): BackupEntry[] {
+  const data = parseBackupData(value);
   const entries: BackupEntry[] = [];
-  for (const raw of data.sketchnotes) {
+  for (const raw of data.sketchnotes as unknown[]) {
     if (!isRecord(raw) || typeof raw.file !== "string") continue;
     const sketchnote = coerceSketchnote(raw.sketchnote);
     if (!sketchnote) continue;
@@ -193,6 +225,49 @@ export function parseBackup(value: unknown): BackupEntry[] {
     });
   }
   return entries;
+}
+
+/** Validate an IconSnip record from storage or a backup. Returns metadata without the blob. */
+export function coerceIcon(value: unknown): Omit<SnippedIcon, "blob"> | null {
+  if (!isRecord(value) || typeof value.id !== "string" || !value.id) return null;
+  if (typeof value.sketchnoteId !== "string" || !value.sketchnoteId) return null;
+  const createdAt = typeof value.createdAt === "string" ? value.createdAt : new Date(0).toISOString();
+  const label = typeof value.label === "string" && value.label.trim() ? value.label.trim().slice(0, 200) : "Untitled icon";
+  return {
+    id: value.id,
+    sketchnoteId: value.sketchnoteId,
+    page: typeof value.page === "number" && value.page >= 1 ? Math.floor(value.page) : 1,
+    label,
+    category: normalizeCategory(value.category),
+    tags: normalizeTags(Array.isArray(value.tags) ? value.tags.map(String) : []),
+    width: typeof value.width === "number" && value.width > 0 ? Math.floor(value.width) : 1,
+    height: typeof value.height === "number" && value.height > 0 ? Math.floor(value.height) : 1,
+    createdAt,
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : createdAt,
+  };
+}
+
+function isPngDataUrl(value: unknown): value is string {
+  return typeof value === "string" && value.startsWith("data:image/png");
+}
+
+/** IconSnips in a backup. Phase 1 backups have none, which gives an empty list. */
+export function parseIconBackup(value: unknown): { icon: Omit<SnippedIcon, "blob">; png: string }[] {
+  const data = parseBackupData(value);
+  if (!Array.isArray(data.snippedIcons)) return [];
+  const out: { icon: Omit<SnippedIcon, "blob">; png: string }[] = [];
+  for (const raw of data.snippedIcons) {
+    if (!isRecord(raw) || !isPngDataUrl(raw.png)) continue;
+    const icon = coerceIcon(raw.icon);
+    if (!icon) continue;
+    out.push({ icon, png: raw.png });
+  }
+  return out;
+}
+
+function cleanIconLabel(label: string | undefined, fallback: string): string {
+  const trimmed = (label ?? "").trim().slice(0, 200);
+  return trimmed || fallback;
 }
 
 export class IndexedDbSketchnoteStore implements SketchnoteStore {
@@ -348,11 +423,17 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
         thumbnail: thumbnail ? await blobToDataUrl(thumbnail) : null,
       });
     }
+    const snippedIcons: IconBackupEntry[] = [];
+    for (const icon of await this.listIcons()) {
+      const { blob, ...meta } = icon;
+      snippedIcons.push({ icon: meta, png: await blobToDataUrl(new Blob([blob], { type: "image/png" })) });
+    }
     return {
       format: "sketchnote-library-backup",
       version: 1,
       exportedAt: new Date().toISOString(),
       sketchnotes: entries,
+      snippedIcons,
     };
   }
 
@@ -383,6 +464,26 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
       if (existing) result.updated++;
       else result.added++;
     }
+    for (const entry of parseIconBackup(backup)) {
+      const existing = await this.getIcon(entry.icon.id);
+      if (existing && existing.updatedAt >= entry.icon.updatedAt) {
+        result.skipped++;
+        continue;
+      }
+      let png: Blob;
+      try {
+        png = dataUrlToBlob(entry.png);
+      } catch {
+        result.skipped++;
+        continue;
+      }
+      const db = await this.open();
+      const tx = db.transaction(STORES.snippedIcons, "readwrite");
+      tx.objectStore(STORES.snippedIcons).put({ ...entry.icon, blob: new Blob([png], { type: "image/png" }) } satisfies SnippedIcon);
+      await transactionDone(tx);
+      if (existing) result.updated++;
+      else result.added++;
+    }
     return result;
   }
 
@@ -396,11 +497,77 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     }
   }
 
-  /** Phase 2 helper surface: list icons snipped from one sketchnote. */
+  private toIcon(row: unknown): SnippedIcon | null {
+    const meta = coerceIcon(row);
+    if (!meta || !isRecord(row)) return null;
+    const blob = row.blob instanceof Blob ? row.blob : new Blob([], { type: "image/png" });
+    return { ...meta, blob };
+  }
+
+  async listIcons(): Promise<SnippedIcon[]> {
+    const rows = await this.readAll<unknown>(STORES.snippedIcons);
+    return rows.map((row) => this.toIcon(row)).filter((row): row is SnippedIcon => row !== null);
+  }
+
+  async getIcon(id: string): Promise<SnippedIcon | null> {
+    const row = await this.readOne<unknown>(STORES.snippedIcons, id);
+    return row === undefined ? null : this.toIcon(row);
+  }
+
+  async addIcon(input: SnippedIconInput): Promise<SnippedIcon> {
+    const now = new Date().toISOString();
+    const icon: SnippedIcon = {
+      id: newId(),
+      sketchnoteId: input.sketchnoteId,
+      page: Math.max(1, Math.floor(input.page || 1)),
+      label: cleanIconLabel(input.label, "Untitled icon"),
+      category: normalizeCategory(input.category),
+      tags: normalizeTags(input.tags),
+      width: Math.max(1, Math.floor(input.width)),
+      height: Math.max(1, Math.floor(input.height)),
+      blob: new Blob([input.blob], { type: "image/png" }),
+      createdAt: now,
+      updatedAt: now,
+    };
+    const db = await this.open();
+    const tx = db.transaction(STORES.snippedIcons, "readwrite");
+    tx.objectStore(STORES.snippedIcons).put(icon);
+    await transactionDone(tx);
+    return icon;
+  }
+
+  async updateIcon(id: string, patch: SnippedIconPatch): Promise<SnippedIcon> {
+    const current = await this.getIcon(id);
+    if (!current) throw new Error("This icon is no longer in the palette.");
+    const next: SnippedIcon = {
+      ...current,
+      label: patch.label !== undefined ? cleanIconLabel(patch.label, current.label) : current.label,
+      category: patch.category !== undefined ? normalizeCategory(patch.category) : current.category,
+      tags: patch.tags !== undefined ? normalizeTags(patch.tags) : current.tags,
+      updatedAt: new Date().toISOString(),
+    };
+    const db = await this.open();
+    const tx = db.transaction(STORES.snippedIcons, "readwrite");
+    tx.objectStore(STORES.snippedIcons).put(next);
+    await transactionDone(tx);
+    return next;
+  }
+
+  async deleteIcon(id: string): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(STORES.snippedIcons, "readwrite");
+    tx.objectStore(STORES.snippedIcons).delete(id);
+    await transactionDone(tx);
+  }
+
+  /** List icons snipped from one sketchnote. */
   async listSnippedIcons(sketchnoteId: string): Promise<SnippedIcon[]> {
     const db = await this.open();
     const tx = db.transaction(STORES.snippedIcons, "readonly");
-    return request(tx.objectStore(STORES.snippedIcons).index("sketchnoteId").getAll(sketchnoteId) as IDBRequest<SnippedIcon[]>);
+    const rows = await request(
+      tx.objectStore(STORES.snippedIcons).index("sketchnoteId").getAll(sketchnoteId) as IDBRequest<unknown[]>,
+    );
+    return rows.map((row) => this.toIcon(row)).filter((row): row is SnippedIcon => row !== null);
   }
 }
 

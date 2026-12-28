@@ -1,6 +1,6 @@
 # Sketchnote Library
 
-A paper-and-scan sketchnote library, PDF viewer, and (coming soon) hand-drawn icon palette. It is an installable web app (PWA) that works offline on iPad, phone, and PC.
+A paper-and-scan sketchnote library, PDF viewer, and hand-drawn icon palette. It is an installable web app (PWA) that works offline on iPad, phone, and PC.
 
 You draw and shade your sketchnotes on real paper, then scan them. Sketchnote Library keeps those scans organised, searchable, and easy to read.
 
@@ -8,7 +8,7 @@ You draw and shade your sketchnotes on real paper, then scan them. Sketchnote Li
 
 Sketchnote Library is a standalone app. It is completely separate from Sheet Music Library and Practice Pal.
 
-## What Phase 1 does
+## What it does
 
 - **Add scans:** upload scanned PDFs and page photos (PNG, JPG, WebP), several at a time, by drag-and-drop or the file picker. Each sketchnote gets a crisp first-page thumbnail.
 - **Details:** title (taken from the file name), date (today by default), source (book, talk, podcast, meeting), tags, and a short note.
@@ -16,14 +16,26 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 - **Edit and delete:** edit details from the library or beside the viewer; delete asks for confirmation first.
 - **Viewer:** Previous / Next, "Page X of Y", arrow keys, swipe and edge taps on touch screens, zoom (+, −, 100%, Fit width, Fit page), and a **Paper boost** toggle that brightens dull scans without changing the file.
 - **Backup:** export the whole library to one JSON file and import it again (newer copies win, nothing is duplicated).
-- **Offline app:** installable PWA with an offline indicator. Your library and viewer open without a connection.
+- **Offline app:** installable PWA with an offline indicator. Your library, viewer, and Icon Palette open without a connection.
+
+### Phase 2: Icon Sniper and Icon Palette
+
+- **Snip icon:** open a sketchnote in the viewer and tap **Snip icon**. Drag a **rectangle** around a drawing, or switch to the **freehand lasso**. Dragging in Snip mode never turns the page, and it works with a mouse, finger, or Apple Pencil.
+- **Sharp snips:** PDFs are re-rendered at high resolution (at least 2×) and images are cropped at full resolution, so icons stay crisp.
+- **Smooth paper removal:** the paper colour is sampled from the snip, including warm, grey, or uneven scanned paper. Paper becomes fully transparent, dark pen lines stay solid, and light pencil or marker shading stays soft and semi-transparent. Edge colours are cleaned so shading does not carry a pale fringe onto another background.
+- **Stray marks:** tiny isolated scanner specks are removed automatically, and a quick **Eraser** (finger, Pencil, or mouse) rubs out neighbouring lines that crept into the snip.
+- **Tight trim:** the transparent border is cropped to the outermost strokes, with a small 3 px margin, so icons sit close together when reused.
+- **Preview and save:** a live preview on a checkerboard (or light-paper or dark background) shows the result and its pixel size. Controls: **Crisp ink / Keep shading / Original**, Transparent paper, Paper cutoff, Shading softness, stray-speck cleanup, and Tight trim. Give the icon a name, a category (People, Arrows & Connectors, Frames & Banners, Concepts, Objects, Other), and tags.
+- **Icon Palette (`/palette`):** open it from **Icon Palette** in the top bar. Icons appear on checkerboard cards with their name, category, tags, size, and a link to the source page. Search by name, category, or tag, filter by category and tag, and sort by newest, oldest, or name.
+- **Reuse:** **Copy PNG** copies the transparent PNG to the clipboard, **Download PNG** saves it, **Source page** jumps back to the page it came from, and you can edit or delete each icon.
+- **Backup:** backups now include your snipped icons. Backups made with Phase 1 still import normally. Deleting a sketchnote also removes the icons snipped from it.
 
 ## Roadmap
 
 | Phase | What it adds |
 | --- | --- |
-| **Phase 1 (this release)** | Sketchnote library: upload PDFs and page images, thumbnails, tags, search, sort, viewer with paper-contrast boost, backup, installable offline PWA. |
-| **Phase 2** | **Icon Sniper:** snip hand-drawn icons from scanned pages with a rectangle or freehand lasso. The paper is removed smoothly into transparency while pencil and marker shading is kept, the snip is trimmed tightly to the outermost strokes, and a quick eraser removes stray marks. Snips go into a tagged **Icon Palette**, linked back to the source page, with one-tap copy as a transparent PNG. |
+| **Phase 1** | Sketchnote library: upload PDFs and page images, thumbnails, tags, search, sort, viewer with paper-contrast boost, backup, installable offline PWA. |
+| **Phase 2 (this release)** | **Icon Sniper:** snip hand-drawn icons from scanned pages with a rectangle or freehand lasso. The paper is removed smoothly into transparency while pencil and marker shading is kept, the snip is trimmed tightly to the outermost strokes, and a quick eraser removes stray marks. Snips go into a tagged **Icon Palette**, linked back to the source page, with one-tap copy as a transparent PNG. |
 | **Phase 3** | Printable A4 / Letter icon cheat-sheets, and one-click handwriting OCR search with auto-tag suggestions. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
@@ -86,7 +98,7 @@ If you do not see **Add to Home Screen**, scroll further down the Share list and
 2. Copy that file to the other device (for example with AirDrop, Files, or a USB drive).
 3. On the other device, open Sketchnote Library, tap **Backup** → **Import backup…**, and choose the file.
 
-Importing merges: new sketchnotes are added, and if the same sketchnote exists on both devices, the most recently edited copy is kept.
+Importing merges: new sketchnotes and snipped icons are added, and if the same sketchnote or icon exists on both devices, the most recently edited copy is kept.
 
 ## For developers and coding agents
 

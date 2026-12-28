@@ -8,7 +8,7 @@
  * - ignores non-GET requests and anything cross-origin, and never caches /api/ requests.
  */
 
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = "skl-static-" + VERSION;
 const PAGE_CACHE = "skl-pages-" + VERSION;
 const OFFLINE_PAGE = "/offline.html";
@@ -48,6 +48,7 @@ self.addEventListener("install", (event) => {
           ...PRECACHE.map((url) => cache.add(new Request(url, { cache: "reload" })).catch(() => undefined)),
           precachePage(cache, "/"),
           precachePage(cache, "/view"),
+          precachePage(cache, "/palette"),
         ]),
       )
       .then(() => self.skipWaiting()),
@@ -105,6 +106,10 @@ async function pageNetworkFirst(request, url) {
     return response;
   } catch {
     let cached = await cache.match(request);
+    if (!cached && url.pathname === "/palette") {
+      // The Icon Palette is one page; icons are read from IndexedDB on the device.
+      cached = (await cache.match("/palette")) || (await (await caches.open(STATIC_CACHE)).match("/palette"));
+    }
     if (!cached && url.pathname === "/view") {
       // Every sketchnote opens the same viewer page; the id is read on the device.
       cached = (await cache.match("/view")) || (await (await caches.open(STATIC_CACHE)).match("/view"));

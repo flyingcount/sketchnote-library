@@ -54,6 +54,12 @@ describe("service worker", () => {
     expect(existsSync(pub("offline.html"))).toBe(true);
   });
 
+  it("precaches the viewer and the Icon Palette for offline use", () => {
+    expect(sw).toContain('precachePage(cache, "/view")');
+    expect(sw).toContain('precachePage(cache, "/palette")');
+    expect(sw).toContain('url.pathname === "/palette"');
+  });
+
   it("only handles GET requests and skips API paths", () => {
     expect(sw).toContain('request.method !== "GET"');
     expect(sw).toContain('url.pathname.startsWith("/api/")');

@@ -57,7 +57,7 @@ Layers:
 - `public/sw.js` caches the app shell, the viewer page, pdf.js worker, and static assets; offline indicator when the device is offline.
 - Tap-by-tap install instructions for iPad/iPhone, Android, and desktop in the README.
 
-## 4. Phase 2: Icon Sniper and Icon Palette
+## 4. Phase 2: Icon Sniper and Icon Palette (shipped)
 
 - **Snip from a scanned page:** open a sketchnote in the viewer, choose **Snip icon**, and select an icon with a **rectangle** or a **freehand lasso**.
 - **Smooth paper-to-transparent removal:** sample the paper colour at the edges of the snip. Paper pixels become fully transparent, dark pen lines stay solid, and light pencil or marker shading becomes semi-transparent, so shading stays soft and blends onto any background it is pasted over. A settings slider (`PaperCleanupSettings`) moves between *Crisp ink*, *Keep shading*, and *Original*.
@@ -97,11 +97,17 @@ Layers:
 | `thumbnails` | `id` | First-page thumbnail Blob (JPEG) |
 | `snipped_icons` | `id` (index `sketchnoteId`) | Reserved for Phase 2 `IconSnip` records |
 
-### IconSnip (Phase 2, planned)
-`id`, `sketchnoteId`, `page`, `label`, `tags`, `width`, `height`, transparent PNG Blob, `createdAt`, `updatedAt`.
+### IconSnip (Phase 2)
+`id`, `sketchnoteId`, `page`, `label` (the icon name), `category` (People, Arrows & Connectors, Frames & Banners, Concepts, Objects, Other), `tags`, `width`, `height`, transparent PNG `blob`, `createdAt`, `updatedAt`.
+
+The field names follow the Phase 1 store: the `snipped_icons` index is `sketchnoteId`, and the name is stored as `label`.
+
+Icon categories: People, Arrows & Connectors, Frames & Banners, Concepts, Objects, Other.
 
 ### Backup file
-`{ format: "sketchnote-library-backup", version: 1, exportedAt, sketchnotes: [{ sketchnote, file: data URL, thumbnail: data URL | null }] }`
+`{ format: "sketchnote-library-backup", version: 1, exportedAt, sketchnotes: [{ sketchnote, file: data URL, thumbnail: data URL | null }], snippedIcons?: [{ icon, png: data URL }] }`
+
+`snippedIcons` was added in Phase 2. Phase 1 backups without it still import, and importing never removes icons already on the device.
 
 ## 7. Non-goals
 
