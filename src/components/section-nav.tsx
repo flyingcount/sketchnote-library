@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { NotebookPen, Printer, Shapes } from "lucide-react";
+import { Dumbbell, NotebookPen, Printer, Shapes } from "lucide-react";
 
-/** Top navigation between Library, Icon Palette, and Printable Cheat-sheets. */
-export function SectionNav({ current }: { current: "library" | "palette" | "cheatsheet" }) {
+/** Top navigation between Library, Icon Palette, Printable Cheat-sheets, and Practice. */
+export function SectionNav({ current }: { current: "library" | "palette" | "cheatsheet" | "practice" }) {
   const item = (active: boolean) =>
     `tap flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 text-sm font-medium whitespace-nowrap ${
       active ? "bg-[#f7f2e7] text-header" : "text-[#f7f2e7] hover:bg-header-soft"
@@ -22,6 +22,10 @@ export function SectionNav({ current }: { current: "library" | "palette" | "chea
       <Link href="/cheatsheet" className={item(current === "cheatsheet")} aria-current={current === "cheatsheet" ? "page" : undefined} data-testid="nav-cheatsheet">
         <Printer aria-hidden className="h-4 w-4 shrink-0" />
         <span>Cheat-sheets</span>
+      </Link>
+      <Link href="/practice" className={item(current === "practice")} aria-current={current === "practice" ? "page" : undefined} data-testid="nav-practice">
+        <Dumbbell aria-hidden className="h-4 w-4 shrink-0" />
+        <span>Practice</span>
       </Link>
     </nav>
   );

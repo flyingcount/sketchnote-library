@@ -7,7 +7,7 @@ Sketchnote Library is a standalone, public (MIT) web app for people who sketchno
 1. **Draw and shade on paper.**
 2. **Scan** the page to a PDF, photograph it (PNG, JPG, WebP), or use **Scan page** in the app to photograph, straighten, and clean it.
 3. **Organise, search, and read** the scans in a library that works offline on iPad, phone, and PC.
-4. **Snip reusable icons** out of those scans (Phase 2): hand-drawn icons become transparent stamps in a personal palette that can be recoloured, copied, traced to PowerPoint-ready SVG, or printed as a reference sheet.
+4. **Snip reusable icons** out of those scans (Phase 2): hand-drawn icons become transparent stamps in a personal palette that can be recoloured, copied, traced to PowerPoint-ready SVG, printed as a reference sheet, or practised at `/practice`.
 
 The app is kept completely separate from Sheet Music Library and Practice Pal: no shared accounts, database, storage, or code.
 
@@ -105,6 +105,15 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - **Download SVG** traces the master PNG in `src/lib/icon-trace.ts` (alpha mask, closed contours including holes, Douglas–Peucker simplification, corner detection and Bézier fitting). `buildIconSvg` writes a standalone SVG with `viewBox`, matching width/height, one fill, `fill-rule="evenodd"`, and no embedded `<image>` or script, so PowerPoint can recolour it with Graphics Fill or Convert to Shape.
 - **Export ZIP** packs exactly the icons visible under the current Palette filters. Format is PNG (default), SVG, or PNG + SVG. Files use `safeIconFileName` (`category/label.png`, de-duplicated). When both formats are exported, SVG files go under an `svg/` folder. The archive is a zero-dependency store-mode ZIP from `src/lib/zip.ts`, named `sketchnote-icons-YYYY-MM-DD.zip`.
 - No new IndexedDB stores, backup fields, or OneDrive manifest keys.
+
+## 5e. Phase 4E: Visual vocabulary practice
+
+- New route `/practice` (`src/app/practice/page.tsx`, `src/components/practice-app.tsx`), linked from the section nav and precached by the service worker so it opens offline.
+- Setup chooses a Palette category (`ICON_CATEGORIES`) and/or tags, plus session length 10 / 20 / all. If there are no `snipped_icons`, the empty state links to the Palette.
+- Card flow: show the icon **label**, **tags**, and **category** only. The user sketches on paper or recalls mentally, then **Reveal** (Space / Enter) shows the hand-drawn icon. **Got it** (Right arrow / G) or **Practice again** (Left arrow / A). Practice again re-inserts the card three positions later. The end screen shows counts and **Practice the tricky ones again**.
+- Deck building, answering, summaries, and stats live in `src/lib/practice.ts`. Missed icons are weighted toward the next session. Corrupt `localStorage` stats are ignored.
+- Optional per-icon stats use `localStorage` key `sketchnote-library.practice.stats.v1` (`{ [iconId]: { seen, missed, lastSeen } }`). They are not written to IndexedDB, backups, or OneDrive in v2.
+- No new IndexedDB stores, backup fields, or OneDrive manifest keys. `DB_VERSION` stays 2.
 
 ## 6. Data model
 
