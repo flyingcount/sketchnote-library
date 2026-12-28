@@ -28,7 +28,7 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 - **Tight trim:** the transparent border is cropped to the outermost strokes, with a small 3 px margin, so icons sit close together when reused.
 - **Preview and save:** a live preview on a checkerboard (or light-paper or dark background) shows the result and its pixel size. Controls: **Crisp ink / Keep shading / Original**, Transparent paper, Paper cutoff, Shading softness, stray-speck cleanup, and Tight trim. Give the icon a name, a category (People, Arrows & Connectors, Frames & Banners, Concepts, Objects, Other), and tags.
 - **Icon Palette (`/palette`):** open it from **Icon Palette** in the top bar. Icons appear on checkerboard cards with their name, category, tags, size, and a link to the source page. Search by name, category, or tag, filter by category and tag, and sort by newest, oldest, or name.
-- **Reuse:** **Copy PNG** copies the transparent PNG to the clipboard, **Download PNG** saves it, **Source page** jumps back to the page it came from, and you can edit or delete each icon.
+- **Reuse:** **Copy PNG** copies the transparent PNG to the clipboard, **Download PNG** saves it, **Download SVG** saves a PowerPoint-ready vector copy, **Source page** jumps back to the page it came from, and you can edit or delete each icon.
 - **Backup:** backups now include your snipped icons. Backups made with Phase 1 still import normally. Deleting a sketchnote also removes the icons snipped from it.
 
 ### Phase 3: Printable Cheat-sheets and Handwriting OCR Search
@@ -72,6 +72,52 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 
 Notebooks are saved on this device, included in **Backup → Export backup**, and synced by OneDrive (including Auto-sync) when OneDrive is connected.
 
+### Phase 4D: Recolour icons, SVG for PowerPoint, and ZIP export
+
+- On the **Icon Palette**, tap an ink colour: **Original**, **Charcoal**, **Navy**, **Terracotta**, or **White**. White is for dark slides, so that preview sits on a dark square.
+- The colour you tap is remembered on this device. **Copy PNG**, **Download PNG**, **Download SVG**, and **Export ZIP** all use that colour.
+- Recolouring does **not** change the icon stored in the library. The original transparent PNG stays the master copy (including soft pencil shading). OneDrive and backups still keep that original PNG.
+- **Download SVG** traces the drawing into clean vector shapes. The file has no embedded photo, so PowerPoint can turn it into a shape you can recolour, resize, and refill.
+- **Export ZIP** packs the icons that are currently visible (the same search, category, and tag filters). Choose **PNG**, **SVG**, or **PNG + SVG**. If no icons match the filters, **Export ZIP** stays off.
+
+## Recolour an icon and reuse it
+
+1. Open Sketchnote Library.
+2. Tap **Palette** in the top bar.
+3. Find the icon you want. You can search, or tap a category or tag.
+4. Tap an ink colour, for example **Navy**. You can tap the colour in the bar at the top, or on the icon card.
+5. Check the preview. Soft shading becomes a lighter tint of that colour. If you tap **White**, the preview background turns dark so the white ink is easy to see.
+6. Tap **Copy PNG** to copy the recoloured transparent picture, or tap **Download PNG** to save it.
+7. Paste or insert the PNG into Notes, Keynote, PowerPoint, or another app.
+
+The saved icon in the Palette is still the original. Tap **Original** to see and copy it unchanged.
+
+## Download an SVG and recolour it in PowerPoint
+
+1. Open Sketchnote Library and tap **Palette**.
+2. Tap the ink colour you want the drawing to start as (for example **Charcoal** or **Navy**). **White** is fine for a dark slide.
+3. On the icon card, tap **Download SVG**. A file named like `light-bulb.svg` is saved.
+4. Open **Microsoft PowerPoint** and open your presentation.
+5. Tap or click **Insert**.
+6. Tap or click **Pictures**.
+7. Choose **This Device** (or **Picture from File** on some versions).
+8. Find the `.svg` file you downloaded and insert it.
+9. Tap or click the picture so it is selected.
+10. To change the colour: open **Graphics Format** (or **Shape Format**), tap or click **Graphics Fill**, and pick a colour.
+11. To turn it into a PowerPoint shape you can edit more fully: with the picture selected, tap or click **Graphics Format**, then **Convert to Shape** (some versions say **Convert to Shapes**). After that you can use **Shape Fill**, drag the corners to resize, and change the outline.
+12. If **Convert to Shape** is missing, your PowerPoint version may still let you recolour with **Graphics Fill**. You can also ungroup the graphic if PowerPoint offers **Ungroup**.
+
+The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can recolour it.
+
+## Export several icons as a ZIP
+
+1. Open Sketchnote Library and tap **Palette**.
+2. If you only want some icons, search or tap a category or tag so only those icons are showing.
+3. Tap the ink colour you want.
+4. Under **ZIP export format**, tap **PNG**, **SVG**, or **PNG + SVG**.
+5. Tap **Export ZIP**. A file named like `sketchnote-icons-2026-12-28.zip` is saved.
+6. Open the ZIP on your computer. PNG files sit in folders named after the icon categories. If you chose **PNG + SVG**, the SVG files are in an extra `svg` folder.
+
 ## Scan a paper page with the camera
 
 1. Open Sketchnote Library.
@@ -96,7 +142,8 @@ Notebooks are saved on this device, included in **Backup → Export backup**, an
 | **Phase 3** | Printable A4 / US Letter icon cheat-sheets (print / Save as PDF and PNG download), and local on-device handwriting OCR search with editable extracted text and one-tap automatic tag suggestions. |
 | **Phase 4A** | Automatic OneDrive sync: PC, iPad, and phone stay in sync without tapping **Sync now**, with an Auto-sync switch and a quiet status next to the OneDrive button. |
 | **Phase 4B** | Built-in camera scanner: photograph a paper page, drag the four corners, straighten and clean it, and save it into the library. |
-| **Phase 4C (this release)** | Notebooks / Collections: group sketchnotes into notebooks such as Books, Meetings, Talks, and Music, and filter the gallery by notebook. |
+| **Phase 4C** | Notebooks / Collections: group sketchnotes into notebooks such as Books, Meetings, Talks, and Music, and filter the gallery by notebook. |
+| **Phase 4D (this release)** | One-tap ink recolouring on the Icon Palette, PowerPoint-ready SVG download, and bulk ZIP export of the icons currently showing. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
@@ -204,7 +251,7 @@ Importing merges: new sketchnotes, notebooks, and snipped icons are added, and i
 
 - [docs/v1-spec.md](docs/v1-spec.md): the v1 specification, architecture, phases, data model, and non-goals.
 - [SKILLS.md](SKILLS.md): engineering and coding-agent guidelines for this repo.
-- [docs/v2-enhancements-plan.md](docs/v2-enhancements-plan.md): the phased v2 enhancements plan (auto-sync, camera scanner, notebooks, icon recolouring + ZIP export, practice mode) for coding agents.
+- [docs/v2-enhancements-plan.md](docs/v2-enhancements-plan.md): the phased v2 enhancements plan (auto-sync, camera scanner, notebooks, icon recolouring + SVG and ZIP export, practice mode) for coding agents.
 
 ## License
 

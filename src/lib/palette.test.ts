@@ -5,10 +5,17 @@ import {
   categoryCounts,
   defaultIconName,
   filterAndSortIcons,
+  canExportIconZip,
   iconFileName,
+  iconSvgFileName,
+  iconZipFileName,
   normalizeCategory,
+  safeIconFileName,
   sourcePageHref,
+  zipSvgEntryName,
 } from "./palette";
+import { buildZip } from "./zip";
+import { buildIconSvg } from "./icon-trace";
 import {
   boundsOfPoints,
   mapRectToPixels,
@@ -152,9 +159,48 @@ describe("palette helpers", () => {
     expect(normalizeCategory(undefined)).toBe("Other");
     expect(iconFileName("Light bulb!")).toBe("light-bulb.png");
     expect(iconFileName("***")).toBe("icon.png");
+    expect(iconSvgFileName("Light bulb!")).toBe("light-bulb.svg");
     expect(sourcePageHref({ sketchnoteId: "a b", page: 3 })).toBe("/view?id=a%20b&page=3");
     expect(defaultIconName("Workshop", 2, 4)).toBe("Workshop icon (page 2)");
     expect(defaultIconName("Workshop", 1, 1)).toBe("Workshop icon");
+  });
+
+  it("sanitises ZIP names, de-duplicates, and disables empty exports", () => {
+    const used = new Set<string>();
+    expect(safeIconFileName({ label: "Light bulb!", category: "Concepts" }, used)).toBe("concepts/light-bulb.png");
+    expect(safeIconFileName({ label: "Light bulb!", category: "Concepts" }, used)).toBe("concepts/light-bulb-2.png");
+    expect(safeIconFileName({ label: 'Bad:/\\*?"<>| name', category: "Arrows & Connectors" }, used)).toBe(
+      "arrows-connectors/bad-name.png",
+    );
+    const long = safeIconFileName({ label: "a".repeat(120), category: "Objects" }, used);
+    expect(long.length).toBeLessThanOrEqual(80);
+    expect(long.startsWith("objects/")).toBe(true);
+    expect(zipSvgEntryName("concepts/light-bulb.png", false)).toBe("concepts/light-bulb.svg");
+    expect(zipSvgEntryName("concepts/light-bulb.png", true)).toBe("svg/concepts/light-bulb.svg");
+    expect(iconZipFileName(new Date(2026, 11, 28))).toBe("sketchnote-icons-2026-12-28.zip");
+    expect(canExportIconZip(0)).toBe(false);
+    expect(canExportIconZip(2)).toBe(true);
+  });
+
+  it("packs SVG and PNG+SVG ZIP entries for the expected names", () => {
+    const used = new Set<string>();
+    const pngName = safeIconFileName({ label: "Arrow", category: "Arrows & Connectors" }, used);
+    const svgOnly = zipSvgEntryName(pngName, false);
+    const svgBoth = zipSvgEntryName(pngName, true);
+    const svgBytes = new TextEncoder().encode(buildIconSvg(["M 0 0 L 4 0 L 4 4 Z"], { width: 4, height: 4, color: "#1e3a5f" }));
+    const pngBytes = new Uint8Array([1, 2, 3]);
+    const svgZip = buildZip([{ name: svgOnly, data: svgBytes }]);
+    const bothZip = buildZip([
+      { name: pngName, data: pngBytes },
+      { name: svgBoth, data: svgBytes },
+    ]);
+    const svgText = new TextDecoder().decode(svgZip);
+    const bothText = new TextDecoder().decode(bothZip);
+    expect(svgText).toContain("arrows-connectors/arrow.svg");
+    expect(bothText).toContain("arrows-connectors/arrow.png");
+    expect(bothText).toContain("svg/arrows-connectors/arrow.svg");
+    expect(new TextDecoder().decode(svgBytes)).toContain('fill="#1e3a5f"');
+    expect(new TextDecoder().decode(svgBytes)).not.toMatch(/<image/i);
   });
 });
 

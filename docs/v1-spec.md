@@ -7,7 +7,7 @@ Sketchnote Library is a standalone, public (MIT) web app for people who sketchno
 1. **Draw and shade on paper.**
 2. **Scan** the page to a PDF, photograph it (PNG, JPG, WebP), or use **Scan page** in the app to photograph, straighten, and clean it.
 3. **Organise, search, and read** the scans in a library that works offline on iPad, phone, and PC.
-4. **Snip reusable icons** out of those scans (Phase 2): hand-drawn icons become transparent stamps in a personal palette that can be copied or printed as a reference sheet.
+4. **Snip reusable icons** out of those scans (Phase 2): hand-drawn icons become transparent stamps in a personal palette that can be recoloured, copied, traced to PowerPoint-ready SVG, or printed as a reference sheet.
 
 The app is kept completely separate from Sheet Music Library and Practice Pal: no shared accounts, database, storage, or code.
 
@@ -97,6 +97,14 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - IndexedDB `DB_VERSION` is 2 and adds the `notebooks` store. Existing stores are left untouched. Optional `Sketchnote.notebookId` is stored with the note.
 - Backups may include a top-level `notebooks` array. v1 backups without it still import. Unknown `notebookId`s become Unfiled.
 - OneDrive manifests may include optional `notebooks`. Tombstones may include optional notebook deletions. Newest `updatedAt` wins. Phase 4A auto-sync uploads notebook changes after local edits.
+
+## 5d. Phase 4D: Icon recolouring, SVG export, and ZIP export
+
+- The Palette offers one-tap ink swatches: Original, Charcoal `#2b2620`, Navy `#1e3a5f`, Terracotta `#b4542a`, and White `#ffffff`. The last choice is stored in `localStorage` key `sketchnote-library.palette.ink.v1`.
+- Recolouring is non-destructive. `recolorIcon` in `src/lib/icon-recolor.ts` keeps alpha byte-for-byte and maps pixel darkness onto the target tint (white ink inverts the ramp). Copy PNG, Download PNG, and ZIP export use the selected ink. The IndexedDB / OneDrive master remains the original transparent PNG.
+- **Download SVG** traces the master PNG in `src/lib/icon-trace.ts` (alpha mask, closed contours including holes, Douglas–Peucker simplification, corner detection and Bézier fitting). `buildIconSvg` writes a standalone SVG with `viewBox`, matching width/height, one fill, `fill-rule="evenodd"`, and no embedded `<image>` or script, so PowerPoint can recolour it with Graphics Fill or Convert to Shape.
+- **Export ZIP** packs exactly the icons visible under the current Palette filters. Format is PNG (default), SVG, or PNG + SVG. Files use `safeIconFileName` (`category/label.png`, de-duplicated). When both formats are exported, SVG files go under an `svg/` folder. The archive is a zero-dependency store-mode ZIP from `src/lib/zip.ts`, named `sketchnote-icons-YYYY-MM-DD.zip`.
+- No new IndexedDB stores, backup fields, or OneDrive manifest keys.
 
 ## 6. Data model
 

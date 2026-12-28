@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Download, ExternalLink, Pencil, Printer, Scissors, Search, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, FileArchive, Pencil, Printer, Scissors, Search, Trash2, X } from "lucide-react";
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog } from "./metadata-form";
@@ -13,13 +13,25 @@ import { normalizeTags } from "@/lib/library";
 import {
   ICON_CATEGORIES,
   ICON_SORT_OPTIONS,
+  ICON_ZIP_FORMATS,
+  canExportIconZip,
   categoryCounts,
   filterAndSortIcons,
   iconFileName,
+  iconSvgFileName,
   iconTagCounts,
+  iconZipFileName,
   sourcePageHref,
   type IconSortOrder,
+  type IconZipFormat,
 } from "@/lib/palette";
+import {
+  INK_SWATCHES,
+  PALETTE_INK_KEY,
+  parsePaletteInk,
+  type InkSwatchId,
+} from "@/lib/icon-recolor";
+import { downloadBlob, renderIconPng, renderIconSvg, renderIconZip } from "@/lib/icon-export";
 import type { SnippedIcon } from "@/lib/types";
 
 function useBlobUrl(blob: Blob): string | null {
@@ -32,6 +44,60 @@ function useBlobUrl(blob: Blob): string | null {
     return () => URL.revokeObjectURL(objectUrl);
   }, [blob]);
   return url;
+}
+
+function InkSwatchRow({
+  value,
+  onChange,
+  name,
+  testIdPrefix,
+}: {
+  value: InkSwatchId;
+  onChange: (id: InkSwatchId) => void;
+  name: string;
+  testIdPrefix?: string;
+}) {
+  return (
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label={name}
+      data-testid={testIdPrefix ? `${testIdPrefix}-swatches` : undefined}
+    >
+      {INK_SWATCHES.map((swatch) => {
+        const selected = value === swatch.id;
+        const white = swatch.id === "white";
+        return (
+          <button
+            key={swatch.id}
+            type="button"
+            className={`tap inline-flex items-center gap-1.5 rounded-full border px-2.5 text-sm font-medium ${
+              selected ? "border-accent bg-accent text-white" : "border-line bg-card text-ink-soft hover:bg-paper-deep"
+            }`}
+            aria-pressed={selected}
+            aria-label={`${swatch.label} ink`}
+            data-testid={testIdPrefix ? `${testIdPrefix}-${swatch.id}` : undefined}
+            onClick={() => onChange(swatch.id)}
+          >
+            <span
+              aria-hidden
+              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-line"
+              style={{ background: white ? "#1a1814" : swatch.hex ?? "#f7f2e7" }}
+            >
+              {white && <span className="h-2.5 w-2.5 rounded-full bg-white" />}
+              {!swatch.hex && (
+                <span
+                  className="h-3 w-3 rounded-full"
+                  style={{ background: "conic-gradient(#2b2620 0 25%, #1e3a5f 0 50%, #b4542a 0 75%, #f7f2e7 0)" }}
+                />
+              )}
+            </span>
+            {swatch.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function IconEditDialog({
@@ -124,7 +190,12 @@ function IconEditDialog({
 function IconCard({
   icon,
   sourceTitle,
+  ink,
+  previewBlob,
+  onInk,
   onCopy,
+  onDownloadPng,
+  onDownloadSvg,
   onEdit,
   onDelete,
   onTag,
@@ -132,27 +203,27 @@ function IconCard({
 }: {
   icon: SnippedIcon;
   sourceTitle: string | null;
+  ink: InkSwatchId;
+  previewBlob: Blob;
+  onInk: (id: InkSwatchId) => void;
   onCopy: (icon: SnippedIcon) => void;
+  onDownloadPng: (icon: SnippedIcon) => void;
+  onDownloadSvg: (icon: SnippedIcon) => void;
   onEdit: (icon: SnippedIcon) => void;
   onDelete: (icon: SnippedIcon) => void;
   onTag: (tag: string) => void;
   copyState: "copied" | "failed" | null;
 }) {
-  const url = useBlobUrl(icon.blob);
-  const download = () => {
-    const href = URL.createObjectURL(icon.blob);
-    const a = document.createElement("a");
-    a.href = href;
-    a.download = iconFileName(icon.label);
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 10_000);
-  };
+  const url = useBlobUrl(previewBlob);
   const action = "tap flex items-center justify-center gap-1 rounded-xl border border-line bg-card px-2.5 text-sm font-medium hover:bg-paper-deep";
+  const darkPreview = ink === "white";
   return (
     <li className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-sm" data-testid="icon-card" data-icon-name={icon.label}>
-      <div className="checkerboard flex h-40 items-center justify-center p-3">
+      <div
+        className={`flex h-40 items-center justify-center p-3 ${darkPreview ? "bg-[#1a1814]" : "checkerboard"}`}
+        data-testid="icon-preview"
+        data-ink={ink}
+      >
         {url && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt={icon.label} className="max-h-full max-w-full object-contain" data-testid="icon-image" />
@@ -170,6 +241,7 @@ function IconCard({
             {icon.width} × {icon.height} px
           </span>
         </p>
+        <InkSwatchRow value={ink} onChange={onInk} name={`Ink colour for ${icon.label}`} testIdPrefix={`card-ink-${icon.id}`} />
         {icon.tags.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
             {icon.tags.map((tag) => (
@@ -198,18 +270,21 @@ function IconCard({
             {copyState === "copied" ? <Check aria-hidden className="h-4 w-4" /> : <Copy aria-hidden className="h-4 w-4" />}
             {copyState === "copied" ? "Copied!" : "Copy PNG"}
           </button>
-          <button type="button" className={action} onClick={download} data-testid="download-png" aria-label={`Download ${icon.label} as PNG`}>
+          <button type="button" className={action} onClick={() => onDownloadPng(icon)} data-testid="download-png" aria-label={`Download ${icon.label} as PNG`}>
             <Download aria-hidden className="h-4 w-4" /> Download PNG
+          </button>
+          <button type="button" className={action} onClick={() => onDownloadSvg(icon)} data-testid="download-svg" aria-label={`Download ${icon.label} as SVG`}>
+            <Download aria-hidden className="h-4 w-4" /> Download SVG
           </button>
           <Link href={sourcePageHref(icon)} className={action} data-testid="open-source" aria-label={`Open source page for ${icon.label}`}>
             <ExternalLink aria-hidden className="h-4 w-4" /> Source page
           </Link>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="col-span-2 grid grid-cols-2 gap-1.5">
             <button type="button" className={action} onClick={() => onEdit(icon)} data-testid="edit-icon" aria-label={`Edit ${icon.label}`}>
-              <Pencil aria-hidden className="h-4 w-4" />
+              <Pencil aria-hidden className="h-4 w-4" /> Edit
             </button>
             <button type="button" className={action} onClick={() => onDelete(icon)} data-testid="delete-icon" aria-label={`Delete ${icon.label}`}>
-              <Trash2 aria-hidden className="h-4 w-4" />
+              <Trash2 aria-hidden className="h-4 w-4" /> Delete
             </button>
           </div>
         </div>
@@ -235,6 +310,10 @@ export function PaletteApp() {
   const [deleting, setDeleting] = useState<SnippedIcon | null>(null);
   const [copyStates, setCopyStates] = useState<Record<string, "copied" | "failed">>({});
   const [toast, setToast] = useState<string | null>(null);
+  const [ink, setInk] = useState<InkSwatchId>("original");
+  const [zipFormat, setZipFormat] = useState<IconZipFormat>("png");
+  const [previewBlobs, setPreviewBlobs] = useState<Record<string, Blob>>({});
+  const [exporting, setExporting] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -260,6 +339,21 @@ export function PaletteApp() {
     });
   }, [reload]);
 
+  useEffect(() => {
+    // Preference lives in localStorage, which is only readable after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setInk(parsePaletteInk(window.localStorage.getItem(PALETTE_INK_KEY)));
+  }, []);
+
+  const chooseInk = (id: InkSwatchId) => {
+    setInk(id);
+    try {
+      window.localStorage.setItem(PALETTE_INK_KEY, id);
+    } catch {
+      // Private mode can block localStorage; the in-memory choice still applies.
+    }
+  };
+
   const all = useMemo(() => icons ?? [], [icons]);
   const categories = useMemo(() => categoryCounts(all), [all]);
   const tags = useMemo(() => iconTagCounts(all), [all]);
@@ -268,19 +362,49 @@ export function PaletteApp() {
     [all, search, category, selectedTags, sort],
   );
 
+  useEffect(() => {
+    let cancelled = false;
+    async function refreshPreviews() {
+      if (ink === "original") {
+        const next: Record<string, Blob> = {};
+        for (const icon of all) next[icon.id] = icon.blob;
+        if (!cancelled) setPreviewBlobs(next);
+        return;
+      }
+      const next: Record<string, Blob> = {};
+      for (const icon of all) {
+        try {
+          next[icon.id] = await renderIconPng(icon, ink);
+        } catch {
+          next[icon.id] = icon.blob;
+        }
+      }
+      if (!cancelled) setPreviewBlobs(next);
+    }
+    void refreshPreviews();
+    return () => {
+      cancelled = true;
+    };
+  }, [all, ink]);
+
   const toggleTag = (tag: string) =>
     setSelectedTags((current) => (current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag]));
+
+  const flashToast = (message: string) => {
+    setToast(message);
+    setTimeout(() => setToast(null), 3000);
+  };
 
   const copyIcon = async (icon: SnippedIcon) => {
     try {
       if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) throw new Error("unsupported");
-      const blob = icon.blob.type === "image/png" ? icon.blob : new Blob([icon.blob], { type: "image/png" });
+      const blob = await renderIconPng(icon, ink);
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       setCopyStates((s) => ({ ...s, [icon.id]: "copied" }));
-      setToast(`Copied “${icon.label}” as a transparent PNG.`);
+      flashToast(`Copied “${icon.label}” as a transparent PNG.`);
     } catch {
       setCopyStates((s) => ({ ...s, [icon.id]: "failed" }));
-      setToast("Copying images is not available in this browser. Use Download PNG instead.");
+      flashToast("Copying images is not available in this browser. Use Download PNG instead.");
     }
     setTimeout(() => {
       setCopyStates((s) => {
@@ -288,8 +412,38 @@ export function PaletteApp() {
         delete next[icon.id];
         return next;
       });
-      setToast(null);
     }, 3000);
+  };
+
+  const downloadPng = async (icon: SnippedIcon) => {
+    try {
+      downloadBlob(await renderIconPng(icon, ink), iconFileName(icon.label));
+    } catch {
+      flashToast("Could not download this PNG.");
+    }
+  };
+
+  const downloadSvg = async (icon: SnippedIcon) => {
+    try {
+      downloadBlob(await renderIconSvg(icon, ink), iconSvgFileName(icon.label));
+      flashToast(`Downloaded “${icon.label}” as a PowerPoint-ready SVG.`);
+    } catch {
+      flashToast("Could not trace this icon as SVG.");
+    }
+  };
+
+  const exportZip = async () => {
+    if (!canExportIconZip(visible.length) || exporting) return;
+    setExporting(true);
+    try {
+      const blob = await renderIconZip(visible, ink, zipFormat);
+      downloadBlob(blob, iconZipFileName());
+      flashToast(`Exported ${visible.length} icon${visible.length === 1 ? "" : "s"} as a ZIP.`);
+    } catch {
+      flashToast("Could not export the ZIP.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   const pill = (active: boolean) =>
@@ -305,7 +459,7 @@ export function PaletteApp() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Icon Palette</h1>
             <p className="text-sm text-ink-soft">
-              Hand-drawn icons snipped from your sketchnotes, with the paper removed. Copy one as a transparent PNG to reuse it.
+              Hand-drawn icons snipped from your sketchnotes, with the paper removed. Recolour the ink, copy a transparent PNG, or download a PowerPoint-ready SVG.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -382,6 +536,40 @@ export function PaletteApp() {
                 </select>
               </label>
             </div>
+            <div className="space-y-2 rounded-2xl border border-line bg-card p-3">
+              <p className="text-sm font-medium text-ink">Ink colour</p>
+              <InkSwatchRow value={ink} onChange={chooseInk} name="Ink colour for copy, download, and ZIP export" testIdPrefix="ink" />
+              <p className="text-xs text-ink-faint">
+                Recolouring only changes Copy, Download, and ZIP. The saved icon on this device stays the original.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="ZIP export format" data-testid="zip-format">
+                  {ICON_ZIP_FORMATS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={zipFormat === option.value}
+                      className={pill(zipFormat === option.value)}
+                      data-testid={`zip-format-${option.value}`}
+                      onClick={() => setZipFormat(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="tap inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 text-sm font-medium hover:bg-paper-deep disabled:opacity-50"
+                  data-testid="export-zip"
+                  disabled={!canExportIconZip(visible.length) || exporting}
+                  onClick={() => void exportZip()}
+                >
+                  <FileArchive aria-hidden className="h-4 w-4" />
+                  {exporting ? "Exporting…" : "Export ZIP"}
+                </button>
+              </div>
+            </div>
             <div className="flex flex-wrap gap-1.5" aria-label="Filter by category">
               <button type="button" className={pill(category === "")} aria-pressed={category === ""} onClick={() => setCategory("")}>
                 All categories ({all.length})
@@ -444,7 +632,12 @@ export function PaletteApp() {
                 key={icon.id}
                 icon={icon}
                 sourceTitle={titles.get(icon.sketchnoteId) ?? null}
+                ink={ink}
+                previewBlob={previewBlobs[icon.id] ?? icon.blob}
+                onInk={chooseInk}
                 onCopy={(i) => void copyIcon(i)}
+                onDownloadPng={(i) => void downloadPng(i)}
+                onDownloadSvg={(i) => void downloadSvg(i)}
                 onEdit={setEditing}
                 onDelete={setDeleting}
                 onTag={toggleTag}

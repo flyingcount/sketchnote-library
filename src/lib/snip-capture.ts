@@ -99,6 +99,25 @@ export async function captureSnip(
   return { buffer: { width: crop.width, height: crop.height, data: image.data }, pagePixels };
 }
 
+/** Decode a stored icon PNG (or any browser-readable image Blob) into a PixelBuffer. */
+export async function blobToPixelBuffer(blob: Blob): Promise<PixelBuffer> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await loadImage(url);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, img.naturalWidth);
+    canvas.height = Math.max(1, img.naturalHeight);
+    const ctx = context2d(canvas);
+    ctx.drawImage(img, 0, 0);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    canvas.width = 0;
+    canvas.height = 0;
+    return { width: image.width, height: image.height, data: image.data };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function bufferToPngBlob(buffer: PixelBuffer): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = buffer.width;
