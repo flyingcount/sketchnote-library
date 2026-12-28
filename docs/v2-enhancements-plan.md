@@ -48,7 +48,7 @@ All must pass with zero errors. Then run the built app (`npm run start`, port 43
 | **1 (start here)** | **4A** | `feat/4a-auto-onedrive-sync` | Automatic OneDrive sync |
 | 2 | 4B | `feat/4b-camera-scanner` | Built-in phone & tablet camera scanner |
 | 3 | 4C | `feat/4c-notebooks` | Notebooks / Collections |
-| 4 | 4D | `feat/4d-icon-recolour-zip` | One-tap icon recolouring + bulk icon ZIP export |
+| 4 | 4D | `feat/4d-icon-recolour-zip` | One-tap icon recolouring + bulk icon ZIP export + PowerPoint-ready SVG export |
 | 5 | 4E | `feat/4e-practice-mode` | Visual vocabulary practice mode |
 
 Each phase branches off the latest `origin/main`. If an earlier phase PR is not merged yet, still branch off `main` and keep the phase independent (small, additive changes; resolve conflicts on rebase later). Do not stack unrelated phases in one PR.
@@ -126,7 +126,7 @@ Each phase branches off the latest `origin/main`. If an earlier phase PR is not 
 
 ---
 
-## Phase 4D — One-Tap Icon Recolouring & Bulk Icon ZIP Export
+## Phase 4D — One-Tap Icon Recolouring, Bulk Icon ZIP Export & PowerPoint-Ready SVG Export
 
 ### Recolouring (`/palette`)
 - Swatch row on each icon / in the icon detail: **Original**, **Charcoal `#2b2620`**, **Navy `#1e3a5f`**, **Terracotta `#b4542a`**, **White `#ffffff`** (for dark slides; preview on a dark chip so it stays visible). Selected swatch uses `aria-pressed`; remember the last choice in `localStorage` key `sketchnote-library.palette.ink.v1`.
@@ -140,8 +140,17 @@ Each phase branches off the latest `origin/main`. If an earlier phase PR is not 
 - `safeIconFileName(icon, used)` → `category/label.png` lowercased-kebab, stripped of `/\:*?"<>|` and control chars, de-duplicated (`-2`, `-3`), max ~80 chars. ZIP name `sketchnote-icons-YYYY-MM-DD.zip`.
 - Tests: CRC-32 known vectors, a generated ZIP parses back (write a tiny reader in the test or verify headers/offsets), filename sanitising and de-duplication, empty selection disabled.
 
+### PowerPoint-ready SVG export
+- **The transparent PNG stays the master.** The stored IconSnip blob is never changed; SVGs are generated on demand from it, so soft shading is always kept in the PNG.
+- **Vector tracing in `src/lib/icon-trace.ts`** (pure TS, operating on `PixelBuffer`): build a binary ink mask from alpha (threshold, e.g. alpha ≥ 128, with optional smoothing), trace closed contours (outer boundaries and holes) with a marching-squares / contour-following approach, simplify with Douglas–Peucker, then fit smooth curves (corner detection + Bézier fitting, potrace-style). Output one or more `<path>` elements with `fill-rule="evenodd"` so holes stay open. Prefer a zero-dependency pure-TS implementation; a lightweight tracer library is acceptable only if it is small, MIT/BSD-licensed, actively maintained, runs fully client-side, and is justified in the PR description.
+- **Clean, recolourable SVG:** `buildIconSvg(paths, { width, height, color })` produces a standalone `.svg` with a tight `viewBox="0 0 W H"`, `width`/`height` matching the icon, a single `fill` of either the chosen ink colour or `currentColor`, no embedded raster (`<image>`), no scripts, no external references, and no editor metadata. Escape any text attributes; never include user label text unescaped.
+- **UI:** add a **Download SVG** action next to Copy PNG / Download PNG in `/palette`, using the currently selected ink swatch (White or `currentColor` allowed). A "Trace detail" control is not required for v2; sensible defaults are fine.
+- **Bulk ZIP:** in Export ZIP, add a format choice (radio group, `.tap`): **PNG** (default), **SVG**, or **PNG + SVG**. SVG entries use the same `safeIconFileName` names with `.svg` (and an `svg/` subfolder when both formats are exported) and the selected ink colour.
+- **PowerPoint use:** document in the README, in plain tap-by-tap steps, how to insert the SVG in PowerPoint and use **Graphics Fill** / **Convert to Shape** to recolour it.
+- Tests: tracing a synthetic filled square yields one closed path with the right bounds; a ring yields an outer contour plus a hole; SVG output contains `viewBox`, the expected fill, and no `<image>`/`<script>`; ZIP with SVG / both formats contains the expected entries.
+
 ### Acceptance
-- Browser check: recolour to Navy, Copy/Download produce navy PNG with transparency; Export ZIP with a category filter downloads a valid ZIP (verify with `unzip -l` in the check script) containing only filtered icons.
+- Browser check: recolour to Navy, Copy/Download produce navy PNG with transparency; Export ZIP with a category filter downloads a valid ZIP (verify with `unzip -l` in the check script) containing only filtered icons; Download SVG produces a valid vector SVG (no embedded raster) that opens in PowerPoint; ZIP in SVG and PNG + SVG modes contains the expected .svg files.
 
 ---
 
