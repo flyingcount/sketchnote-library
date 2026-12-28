@@ -136,6 +136,7 @@ Importing merges: new sketchnotes and snipped icons are added, and if the same s
 
 - [docs/v1-spec.md](docs/v1-spec.md): the v1 specification, architecture, phases, data model, and non-goals.
 - [SKILLS.md](SKILLS.md): engineering and coding-agent guidelines for this repo.
+- [docs/v2-enhancements-plan.md](docs/v2-enhancements-plan.md): the phased v2 enhancements plan (auto-sync, camera scanner, notebooks, icon recolouring + ZIP export, practice mode) for coding agents.
 
 ## License
 
