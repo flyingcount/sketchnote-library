@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Cloud,
   Download,
   FileText,
   ImageIcon,
@@ -19,6 +20,10 @@ import {
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog, MetadataDialog } from "./metadata-form";
+import { OneDriveDialog } from "./onedrive-dialog";
+import { consumeOAuthCallback, readOneDriveSession, writeOneDriveSession } from "@/lib/onedrive-auth";
+import { getProfile } from "@/lib/onedrive-graph";
+import { formatSyncSummary, type OneDriveSyncSummary } from "@/lib/onedrive-sync";
 import {
   SORT_OPTIONS,
   filterAndSort,
@@ -130,6 +135,8 @@ export function LibraryApp() {
   const [editing, setEditing] = useState<Sketchnote | null>(null);
   const [deleting, setDeleting] = useState<Sketchnote | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [oneDriveOpen, setOneDriveOpen] = useState(false);
+  const [oneDriveConnected, setOneDriveConnected] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const backupInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -151,9 +158,41 @@ export function LibraryApp() {
     /* eslint-disable react-hooks/set-state-in-effect */
     if (savedView === "grid" || savedView === "list") setView(savedView);
     if (savedSort === "newest" || savedSort === "oldest" || savedSort === "title") setSort(savedSort);
+    setOneDriveConnected(readOneDriveSession() !== null);
     /* eslint-enable react-hooks/set-state-in-effect */
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    let active = true;
+    void consumeOAuthCallback().then(async (result) => {
+      if (!active || result.status === "none") return;
+      if (result.status === "error") {
+        setMessages([result.message]);
+        setOneDriveOpen(true);
+        return;
+      }
+      let session = result.session;
+      try {
+        const account = await getProfile(session.accessToken);
+        session = { ...session, account };
+        writeOneDriveSession(session);
+      } catch {
+        // Profile fetch is non-fatal; dialog will retry when online.
+      }
+      if (!active) return;
+      setOneDriveConnected(true);
+      setOneDriveOpen(true);
+      setMessages([
+        session.account
+          ? `Connected OneDrive as ${session.account.displayName}.`
+          : "Connected to OneDrive.",
+      ]);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const all = useMemo(() => notes ?? [], [notes]);
   const tags = useMemo(() => tagCounts(all), [all]);
@@ -337,6 +376,25 @@ export function LibraryApp() {
     >
       <AppHeader>
         <SectionNav current="library" />
+        <button
+          type="button"
+          className="tap flex items-center gap-1.5 rounded-xl border border-header-soft bg-header-soft px-3 text-sm font-medium hover:bg-[#524a3f]"
+          onClick={() => {
+            setMenuOpen(false);
+            setOneDriveOpen(true);
+          }}
+          data-testid="onedrive-button"
+        >
+          <Cloud aria-hidden className="h-4 w-4" />
+          <span>OneDrive</span>
+          {oneDriveConnected && (
+            <span
+              className="h-2 w-2 rounded-full bg-emerald-400"
+              aria-label="Connected"
+              data-testid="onedrive-connected-dot"
+            />
+          )}
+        </button>
         <div className="relative">
           <button
             type="button"
@@ -706,6 +764,34 @@ export function LibraryApp() {
           onClose={() => setEditing(null)}
         />
       )}
+      {oneDriveOpen && (
+        <OneDriveDialog
+          onClose={() => setOneDriveOpen(false)}
+          onConnectionChange={setOneDriveConnected}
+          onSyncComplete={async (summary: OneDriveSyncSummary) => {
+            await reload();
+            setMessages([formatSyncSummary(summary), ...summary.errors]);
+            if (summary.importedNotes.length > 0) {
+              const libTags = tagCounts(await getStore().list()).map((t) => t.tag);
+              void runOcrQueue(summary.importedNotes, libTags);
+            }
+          }}
+          onImportComplete={async (addedNotes: Sketchnote[], problems: string[]) => {
+            await reload();
+            setMessages([
+              ...(addedNotes.length > 0
+                ? [`Added ${addedNotes.length} sketchnote${addedNotes.length === 1 ? "" : "s"} from OneDrive.`]
+                : []),
+              ...problems,
+            ]);
+            if (addedNotes.length > 0) {
+              const libTags = tagCounts(await getStore().list()).map((t) => t.tag);
+              void runOcrQueue(addedNotes, libTags);
+            }
+          }}
+        />
+      )}
+
       {deleting && (
         <ConfirmDialog
           title="Delete this sketchnote?"
