@@ -1,0 +1,58 @@
+/** Domain types for Sketchnote Library. */
+
+export type SketchnoteKind = "pdf" | "image";
+
+/** Metadata for one scanned sketchnote (a PDF or a single page image). */
+export interface Sketchnote {
+  id: string;
+  title: string;
+  /** Sketchnote date as YYYY-MM-DD (defaults to the day it was added). */
+  date: string;
+  /** Optional book, talk, podcast, or meeting the sketchnote came from. */
+  source: string;
+  /** Normalised tags: trimmed, lowercase, no duplicates. */
+  tags: string[];
+  /** Optional short summary. */
+  notes: string;
+  pageCount: number;
+  mimeType: string;
+  fileName: string;
+  fileSize: number;
+  kind: SketchnoteKind;
+  /** ISO timestamps. */
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Fields the user can edit. */
+export type SketchnotePatch = Partial<Pick<Sketchnote, "title" | "date" | "source" | "tags" | "notes">>;
+
+export type SortOrder = "newest" | "oldest" | "title";
+
+export interface LibraryQuery {
+  search: string;
+  /** Every selected tag must be present on a matching sketchnote. */
+  tags: string[];
+  sort: SortOrder;
+}
+
+/**
+ * Planned for Phase 2 (Icon Sniper). A hand-drawn icon snipped from a sketchnote page,
+ * with the paper removed so only the ink and shading remain. The IndexedDB object store
+ * `snipped_icons` already exists so Phase 2 can add icons without a schema migration of
+ * the sketchnote stores.
+ */
+export interface SnippedIcon {
+  id: string;
+  sketchnoteId: string;
+  /** 1-based page the icon was snipped from. */
+  page: number;
+  label: string;
+  tags: string[];
+  width: number;
+  height: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const ACCEPTED_MIME_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"] as const;

@@ -1,0 +1,70 @@
+import { readFileSync, existsSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = path.resolve(import.meta.dirname, "../..");
+const pub = (...parts: string[]) => path.join(root, "public", ...parts);
+
+function pngSize(file: string): { width: number; height: number } {
+  const buf = readFileSync(file);
+  expect(buf.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+describe("PWA manifest", () => {
+  const manifest = JSON.parse(readFileSync(pub("manifest.webmanifest"), "utf8"));
+
+  it("has installable app metadata", () => {
+    expect(manifest.name).toBe("Sketchnote Library");
+    expect(manifest.short_name).toBeTruthy();
+    expect(manifest.start_url).toBe("/");
+    expect(manifest.scope).toBe("/");
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(manifest.background_color).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it("lists 192 and 512 icons, including maskable ones, and the files exist at the right size", () => {
+    const icons: { src: string; sizes: string; purpose?: string }[] = manifest.icons;
+    for (const [sizes, purpose] of [
+      ["192x192", "any"],
+      ["512x512", "any"],
+      ["192x192", "maskable"],
+      ["512x512", "maskable"],
+    ]) {
+      const icon = icons.find((i) => i.sizes === sizes && (i.purpose ?? "any") === purpose);
+      expect(icon, `${sizes} ${purpose}`).toBeTruthy();
+      const [w, h] = sizes.split("x").map(Number);
+      expect(pngSize(pub(icon!.src))).toEqual({ width: w, height: h });
+    }
+  });
+
+  it("ships a 180x180 apple touch icon", () => {
+    expect(pngSize(pub("icons/apple-touch-icon.png"))).toEqual({ width: 180, height: 180 });
+  });
+});
+
+describe("service worker", () => {
+  const sw = readFileSync(pub("sw.js"), "utf8");
+
+  it("precaches the shell, manifest, icons and pdf.js worker", () => {
+    for (const url of ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/pdfjs/pdf.worker.min.mjs"]) {
+      expect(sw).toContain(`"${url}"`);
+    }
+    expect(existsSync(pub("offline.html"))).toBe(true);
+  });
+
+  it("only handles GET requests and skips API paths", () => {
+    expect(sw).toContain('request.method !== "GET"');
+    expect(sw).toContain('url.pathname.startsWith("/api/")');
+  });
+
+  it("is registered by the app and linked from the layout with iOS meta tags", () => {
+    const register = readFileSync(path.join(root, "src/components/service-worker-register.tsx"), "utf8");
+    expect(register).toContain('register("/sw.js"');
+    const layout = readFileSync(path.join(root, "src/app/layout.tsx"), "utf8");
+    expect(layout).toContain('manifest: "/manifest.webmanifest"');
+    expect(layout).toContain("apple-mobile-web-app-capable");
+    expect(layout).toContain("apple-touch-icon.png");
+  });
+});

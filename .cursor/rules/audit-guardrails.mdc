@@ -1,0 +1,10 @@
+---
+description: Enforces read-only discipline when auditing the codebase into AUDIT_IMPROVEMENTS.md
+globs: AUDIT_IMPROVEMENTS.md
+alwaysApply: false
+---
+
+# Audit Execution Guardrails
+- When executing any skill from `.cursor/skills/audit-*`, treat all application source files as **strictly read-only**.
+- Only write or append to `AUDIT_IMPROVEMENTS.md`.
+- Never renumber or delete existing task IDs (`ARCH-01`, `SEC-01`, etc.) already present in `AUDIT_IMPROVEMENTS.md`.

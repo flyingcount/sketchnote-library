@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f2e7;
+  --color-paper-deep: #efe6d4;
+  --color-card: #fffdf8;
+  --color-ink: #2b2620;
+  --color-ink-soft: #5f564a;
+  --color-ink-faint: #8a7f70;
+  --color-line: #e2d7c3;
+  --color-accent: #b4542a;
+  --color-accent-dark: #8f3f1c;
+  --color-accent-soft: #f6e3d6;
+  --color-header: #2f2a24;
+  --color-header-soft: #443d34;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-hand: "Bradley Hand", "Segoe Print", "Comic Sans MS", ui-rounded, cursive;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  background:
+    radial-gradient(circle at 1px 1px, rgba(120, 100, 70, 0.07) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--color-paper);
+}
+
+button,
+[role="button"],
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-accent) 70%, white);
+  outline-offset: 2px;
+}
+
+.tap {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Non-destructive paper contrast boost: brightens dull grey scans while keeping shading. */
+.paper-boost {
+  filter: contrast(1.22) brightness(1.07) saturate(0.9);
+}
+
+.sr-only-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

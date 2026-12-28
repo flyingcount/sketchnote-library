@@ -1,0 +1,74 @@
+# SKILLS.md: engineering and coding-agent guidelines
+
+Practical rules for people and AI coding agents working on **Sketchnote Library**. Read this together with [docs/v1-spec.md](docs/v1-spec.md).
+
+## 1. Modularity and boundaries
+
+- **Pure domain logic lives in `src/lib/`.** Tag normalisation, search, sorting, dates, and file checks (`library.ts`, `files.ts`) and viewer maths (`viewer.ts`) must not touch React, the DOM, or storage, so they stay unit-testable.
+- **Storage goes through the `SketchnoteStore` interface** (`src/lib/storage.ts`). UI components call `getStore()` and never open IndexedDB directly. A future cloud-sync adapter (for example Supabase) implements the same interface.
+- **Canvas and PDF processing** lives in dedicated helpers (`src/lib/pdf.ts`, and later the Phase 2 paper-cleanup module). Keep pixel algorithms pure where possible (operate on `ImageData`-like buffers) so they can be tested without a browser.
+- **UI components stay thin** (`src/components/`). They render state and call domain and storage functions; they do not contain business rules.
+- **Stay separate** from Sheet Music Library and Practice Pal. Do not import their code or share their databases, accounts, or storage keys.
+
+## 2. Security and privacy
+
+- **Validate uploads**: check the declared type, enforce the size limit, and sniff magic bytes (`validateUpload`). Reject anything that is not a real PDF, PNG, JPG, or WebP. Validate imported backups (`parseBackup`) before writing them.
+- **Never use `dangerouslySetInnerHTML`.** Render user text (titles, tags, notes, file names) as plain React text.
+- **Sanitise inputs and URLs**: normalise tags and metadata on write; only create object URLs from Blobs stored on the device; never navigate to or fetch URLs taken from file contents.
+- **No secrets** in client bundles or git. Phase 1 needs none. If cloud sync is added, keep keys in environment variables and never commit `.env*` files.
+- **Service worker**: only handle same-origin GET requests, never cache `/api/` requests or mutations, and never cache cross-origin responses.
+- **Headers**: keep the service worker uncached (`Cache-Control: no-store`) and serve the manifest with the correct content type. Add a Content-Security-Policy if the app gains network features.
+- Sketchnotes are personal. Do not add analytics or upload scans anywhere without an explicit user action.
+
+## 3. Domain ontology and ubiquitous language
+
+Use these names in types, file names, storage keys, tests, and UI copy.
+
+| Term | Meaning |
+| --- | --- |
+| **Sketchnote** | One scanned sketchnote: a PDF (one or more pages) or a single page image, plus its metadata. |
+| **Page** | One page of a Sketchnote, numbered from 1. Images have one Page. |
+| **Tag** | A normalised label (trimmed, lowercase) used for filtering. |
+| **Library** | All Sketchnotes stored on this device. |
+| **Backup** | A JSON export of the Library, including original files and thumbnails. |
+| **Paper boost** | The non-destructive viewer toggle that brightens dull scans. |
+| **IconSnip** | (Phase 2) A hand-drawn icon snipped from a Page, stored with transparent background. Stored in `snipped_icons`. |
+| **Palette** | (Phase 2) The searchable collection of IconSnips. |
+| **PaperCleanupSettings** | (Phase 2) Settings for paper-to-transparent removal, such as the shading-preservation strength. |
+| **CheatSheet** | (Phase 3) A printable A4 / Letter page of Palette icons. |
+
+Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`.
+
+## 4. Testing and verification
+
+- Write **unit tests (Vitest)** for pure domain logic, the storage wrapper (with `fake-indexeddb`), file validation, viewer maths, and public PWA assets.
+- Before every pull request, run and pass with zero errors:
+  ```bash
+  npm run lint
+  npm run typecheck
+  npm test
+  npm run build
+  ```
+- Do **real browser checks** for anything involving PDF rendering, canvas, thumbnails, IndexedDB persistence, or the service worker: run the built app, upload a sample PDF and image, and check the gallery, filters, viewer, and offline reload.
+- Add a regression test when fixing a bug.
+
+## 5. iPad, mobile ergonomics, and accessibility
+
+- Touch targets at least 44 × 44 px (`.tap`), with comfortable spacing for fingers and Apple Pencil.
+- Support keyboard (arrow keys, Page Up / Down, Home / End, + / −) and screen readers (labels on icon buttons, `aria-pressed`, live regions for status messages).
+- Keep visible focus styles and sufficient colour contrast.
+- Layouts must work in portrait and landscape on phone, iPad, and desktop, and respect safe-area insets.
+- **Offline first**: the Library and viewer must open without a connection after the first visit.
+
+## 6. Git and pull request hygiene
+
+- Small, focused pull requests with plain-English descriptions of what changed and how it was checked.
+- Work on a feature branch; **a human merges**. Do not merge your own pull requests unless asked.
+- Never rewrite or delete release tags, and never force-push shared branches.
+- Commit as the repository owner identity used for this project.
+- Write setup and install docs in plain, explicit, tap-by-tap steps for non-developers.
+- Keep `README.md`, `docs/v1-spec.md`, and this file up to date when behaviour changes.
+
+## 7. Audits
+
+The multi-domain audit kit is installed at the repo root (`README_AUDIT.md`, `run-audit.sh`, `run-audit.ps1`, `.cursor/`). Audit passes are read-only and write findings to `AUDIT_IMPROVEMENTS.md`.
