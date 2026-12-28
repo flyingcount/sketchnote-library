@@ -245,8 +245,8 @@ export function ViewerApp() {
           }
           if (!ocrDirty) {
             applyOcrDraft(found.ocrText ?? "");
-            setNote((current) =>
-              current
+            setNote((current) => {
+              const next = current
                 ? {
                     ...current,
                     ocrText: found.ocrText,
@@ -254,8 +254,10 @@ export function ViewerApp() {
                     ocrUpdatedAt: found.ocrUpdatedAt,
                     suggestedTags: found.suggestedTags,
                   }
-                : found,
-            );
+                : found;
+              noteRef.current = next;
+              return next;
+            });
             if (baselineRef.current) {
               baselineRef.current = {
                 ...baselineRef.current,
@@ -467,13 +469,13 @@ export function ViewerApp() {
     await enqueueViewerWrite(async () => {
       const draftAtClick = draftRef.current ?? draft;
       const nextTags = normalizeTags([...draftAtClick.tags, tag]);
-      const nextSuggested = (noteRef.current?.suggestedTags ?? note.suggestedTags ?? []).filter((t) => t !== tag);
       applyDraft({ ...draftAtClick, tags: nextTags });
       try {
         const latest = await getStore().get(note.id);
         if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
           throw new Error(STALE_EDIT_MESSAGE);
         }
+        const nextSuggested = (latest?.suggestedTags ?? baselineRef.current?.suggestedTags ?? []).filter((t) => t !== tag);
         const updated = await getStore().update(note.id, { tags: nextTags, suggestedTags: nextSuggested });
         emitLibraryChange("metadata");
         if (baselineRef.current) {
@@ -484,11 +486,13 @@ export function ViewerApp() {
             updatedAt: updated.updatedAt,
           };
         }
-        setNote((current) =>
-          current
+        setNote((current) => {
+          const next = current
             ? { ...current, tags: updated.tags, suggestedTags: updated.suggestedTags, updatedAt: updated.updatedAt }
-            : updated,
-        );
+            : updated;
+          noteRef.current = next;
+          return next;
+        });
         applyDraft({ ...(draftRef.current ?? draftAtClick), tags: updated.tags });
       } catch {
         // Keep draft updated so user can still save.
@@ -499,12 +503,12 @@ export function ViewerApp() {
   const dismissSuggestedTag = async (tag: string) => {
     if (!note) return;
     await enqueueViewerWrite(async () => {
-      const nextSuggested = (noteRef.current?.suggestedTags ?? note.suggestedTags ?? []).filter((t) => t !== tag);
       try {
         const latest = await getStore().get(note.id);
         if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
           throw new Error(STALE_EDIT_MESSAGE);
         }
+        const nextSuggested = (latest?.suggestedTags ?? baselineRef.current?.suggestedTags ?? []).filter((t) => t !== tag);
         const updated = await getStore().update(note.id, { suggestedTags: nextSuggested });
         emitLibraryChange("metadata");
         if (baselineRef.current) {
@@ -514,9 +518,13 @@ export function ViewerApp() {
             updatedAt: updated.updatedAt,
           };
         }
-        setNote((current) =>
-          current ? { ...current, suggestedTags: updated.suggestedTags, updatedAt: updated.updatedAt } : updated,
-        );
+        setNote((current) => {
+          const next = current
+            ? { ...current, suggestedTags: updated.suggestedTags, updatedAt: updated.updatedAt }
+            : updated;
+          noteRef.current = next;
+          return next;
+        });
       } catch {
         // Ignore dismiss failure.
       }
