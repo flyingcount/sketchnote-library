@@ -112,6 +112,15 @@ export function ViewerApp() {
   const draftRef = useRef<MetadataValues | null>(null);
   const ocrDraftRef = useRef("");
   const baselineRef = useRef<Sketchnote | null>(null);
+  const viewerWrite = useRef(Promise.resolve());
+  const enqueueViewerWrite = (task: () => Promise<void>) => {
+    const run = viewerWrite.current.then(task, task);
+    viewerWrite.current = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
   const applyDraft = (next: MetadataValues | null) => {
     draftRef.current = next;
     setDraft(next);
@@ -243,6 +252,7 @@ export function ViewerApp() {
                     ocrText: found.ocrText,
                     ocrStatus: found.ocrStatus,
                     ocrUpdatedAt: found.ocrUpdatedAt,
+                    suggestedTags: found.suggestedTags,
                   }
                 : found,
             );
@@ -252,6 +262,7 @@ export function ViewerApp() {
                 ocrText: found.ocrText,
                 ocrStatus: found.ocrStatus,
                 ocrUpdatedAt: found.ocrUpdatedAt,
+                suggestedTags: found.suggestedTags,
               };
             }
           }
@@ -374,36 +385,38 @@ export function ViewerApp() {
 
   const saveDetails = async () => {
     if (!note || !draft) return;
-    const draftAtClick = draftRef.current ?? draft;
-    const ocrAtClick = ocrDraftRef.current;
-    const baselineAtClick = baselineRef.current ?? note;
-    setSaveState("saving");
-    setSaveError(null);
-    try {
-      const latest = await getStore().get(note.id);
-      if (!latest) throw new Error("This sketchnote is no longer in the library.");
-      if (metadataDiffers(baselineAtClick, latest)) {
-        throw new Error(STALE_EDIT_MESSAGE);
+    await enqueueViewerWrite(async () => {
+      const draftAtClick = draftRef.current ?? draft;
+      const ocrAtClick = ocrDraftRef.current;
+      const baselineAtClick = baselineRef.current ?? note;
+      setSaveState("saving");
+      setSaveError(null);
+      try {
+        const latest = await getStore().get(note.id);
+        if (!latest) throw new Error("This sketchnote is no longer in the library.");
+        if (metadataDiffers(baselineAtClick, latest)) {
+          throw new Error(STALE_EDIT_MESSAGE);
+        }
+        const ocrEdited = ocrAtClick !== (baselineAtClick.ocrText ?? "");
+        if (ocrEdited && (latest.ocrText ?? "") !== (baselineAtClick.ocrText ?? "")) {
+          throw new Error(STALE_EDIT_MESSAGE);
+        }
+        const updated = await getStore().update(
+          note.id,
+          ocrEdited ? { ...draftAtClick, ocrText: ocrAtClick } : { ...draftAtClick },
+        );
+        emitLibraryChange("metadata");
+        rememberBaseline(updated);
+        setNote(updated);
+        applyDraft(valuesFrom(updated));
+        applyOcrDraft(updated.ocrText ?? "");
+        setSaveState("saved");
+        setTimeout(() => setSaveState("idle"), 2000);
+      } catch (err) {
+        setSaveState("error");
+        setSaveError(err instanceof Error ? err.message : "Could not save");
       }
-      const ocrEdited = ocrAtClick !== (baselineAtClick.ocrText ?? "");
-      if (ocrEdited && (latest.ocrText ?? "") !== (baselineAtClick.ocrText ?? "")) {
-        throw new Error(STALE_EDIT_MESSAGE);
-      }
-      const updated = await getStore().update(
-        note.id,
-        ocrEdited ? { ...draftAtClick, ocrText: ocrAtClick } : { ...draftAtClick },
-      );
-      emitLibraryChange("metadata");
-      rememberBaseline(updated);
-      setNote(updated);
-      applyDraft(valuesFrom(updated));
-      applyOcrDraft(updated.ocrText ?? "");
-      setSaveState("saved");
-      setTimeout(() => setSaveState("idle"), 2000);
-    } catch (err) {
-      setSaveState("error");
-      setSaveError(err instanceof Error ? err.message : "Could not save");
-    }
+    });
   };
 
   const runViewerOcr = async () => {
@@ -451,51 +464,63 @@ export function ViewerApp() {
 
   const acceptSuggestedTag = async (tag: string) => {
     if (!note || !draft) return;
-    const draftAtClick = draftRef.current ?? draft;
-    const nextTags = normalizeTags([...draftAtClick.tags, tag]);
-    const nextSuggested = (note.suggestedTags ?? []).filter((t) => t !== tag);
-    applyDraft({ ...draftAtClick, tags: nextTags });
-    try {
-      const latest = await getStore().get(note.id);
-      if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
-        throw new Error(STALE_EDIT_MESSAGE);
+    await enqueueViewerWrite(async () => {
+      const draftAtClick = draftRef.current ?? draft;
+      const nextTags = normalizeTags([...draftAtClick.tags, tag]);
+      const nextSuggested = (noteRef.current?.suggestedTags ?? note.suggestedTags ?? []).filter((t) => t !== tag);
+      applyDraft({ ...draftAtClick, tags: nextTags });
+      try {
+        const latest = await getStore().get(note.id);
+        if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
+          throw new Error(STALE_EDIT_MESSAGE);
+        }
+        const updated = await getStore().update(note.id, { tags: nextTags, suggestedTags: nextSuggested });
+        emitLibraryChange("metadata");
+        if (baselineRef.current) {
+          baselineRef.current = {
+            ...baselineRef.current,
+            tags: updated.tags,
+            suggestedTags: updated.suggestedTags,
+            updatedAt: updated.updatedAt,
+          };
+        }
+        setNote((current) =>
+          current
+            ? { ...current, tags: updated.tags, suggestedTags: updated.suggestedTags, updatedAt: updated.updatedAt }
+            : updated,
+        );
+        applyDraft({ ...(draftRef.current ?? draftAtClick), tags: updated.tags });
+      } catch {
+        // Keep draft updated so user can still save.
       }
-      const updated = await getStore().update(note.id, { tags: nextTags, suggestedTags: nextSuggested });
-      emitLibraryChange("metadata");
-      if (baselineRef.current) {
-        baselineRef.current = {
-          ...baselineRef.current,
-          tags: updated.tags,
-          suggestedTags: updated.suggestedTags,
-          updatedAt: updated.updatedAt,
-        };
-      }
-      setNote((current) =>
-        current
-          ? { ...current, tags: updated.tags, suggestedTags: updated.suggestedTags, updatedAt: updated.updatedAt }
-          : updated,
-      );
-      applyDraft({ ...(draftRef.current ?? draftAtClick), tags: updated.tags });
-    } catch {
-      // Keep draft updated so user can still save.
-    }
+    });
   };
 
   const dismissSuggestedTag = async (tag: string) => {
     if (!note) return;
-    const nextSuggested = (note.suggestedTags ?? []).filter((t) => t !== tag);
-    try {
-      const latest = await getStore().get(note.id);
-      if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
-        throw new Error(STALE_EDIT_MESSAGE);
+    await enqueueViewerWrite(async () => {
+      const nextSuggested = (noteRef.current?.suggestedTags ?? note.suggestedTags ?? []).filter((t) => t !== tag);
+      try {
+        const latest = await getStore().get(note.id);
+        if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
+          throw new Error(STALE_EDIT_MESSAGE);
+        }
+        const updated = await getStore().update(note.id, { suggestedTags: nextSuggested });
+        emitLibraryChange("metadata");
+        if (baselineRef.current) {
+          baselineRef.current = {
+            ...baselineRef.current,
+            suggestedTags: updated.suggestedTags,
+            updatedAt: updated.updatedAt,
+          };
+        }
+        setNote((current) =>
+          current ? { ...current, suggestedTags: updated.suggestedTags, updatedAt: updated.updatedAt } : updated,
+        );
+      } catch {
+        // Ignore dismiss failure.
       }
-      const updated = await getStore().update(note.id, { suggestedTags: nextSuggested });
-      emitLibraryChange("metadata");
-      rememberBaseline(updated);
-      setNote(updated);
-    } catch {
-      // Ignore dismiss failure.
-    }
+    });
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
