@@ -92,7 +92,6 @@ Importing merges: new sketchnotes are added, and if the same sketchnote exists o
 
 - [docs/v1-spec.md](docs/v1-spec.md): the v1 specification, architecture, phases, data model, and non-goals.
 - [SKILLS.md](SKILLS.md): engineering and coding-agent guidelines for this repo.
-- [README_AUDIT.md](README_AUDIT.md): the multi-domain codebase audit kit (copied from `flyingcount/practice-pal`), which writes findings to `AUDIT_IMPROVEMENTS.md`.
 
 ## License
 
