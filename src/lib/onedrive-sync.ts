@@ -29,6 +29,7 @@ import {
   type StorageLike,
   type SyncTombstones,
 } from "./onedrive-tombstones";
+import { clearCoverIfNoteMissing, unfileIfNotebookMissing } from "./notebook-links";
 import { coerceIcon, coerceNotebook, coerceSketchnote, type SketchnoteStore } from "./storage";
 import type { Notebook, Sketchnote, SnippedIcon } from "./types";
 
@@ -122,6 +123,19 @@ export function emptyManifest(): OneDriveSyncManifest {
     inboxItems: {},
     notebooks: {},
   };
+}
+
+/** Drop dangling notebook membership and covers from a manifest without bumping timestamps. */
+export function clearManifestNotebookLinks(manifest: OneDriveSyncManifest): void {
+  if (!manifest.notebooks) manifest.notebooks = {};
+  const notebookIds = new Set(Object.keys(manifest.notebooks));
+  const noteIds = new Set(Object.keys(manifest.sketchnotes));
+  for (const entry of Object.values(manifest.sketchnotes)) {
+    entry.sketchnote = unfileIfNotebookMissing(entry.sketchnote, notebookIds);
+  }
+  for (const [id, notebook] of Object.entries(manifest.notebooks)) {
+    manifest.notebooks[id] = clearCoverIfNoteMissing(notebook, noteIds);
+  }
 }
 
 const KNOWN_MANIFEST_KEYS = new Set([
@@ -406,6 +420,7 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
   writeLocalTombstones(tombstones, storage);
 
   // Refresh local lists after applying deletions.
+  await store.reconcileNotebookLinks();
   localNotes = await store.list();
   localIcons = await store.listIcons();
   localNotebooks = await store.listNotebooks();
@@ -654,6 +669,10 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
       }
     }
   }
+
+  // Housekeeping after merges: unfile notes and clear covers whose targets disappeared.
+  await store.reconcileNotebookLinks();
+  clearManifestNotebookLinks(manifest);
 
   // 7. Save updated manifest to OneDrive.
   onProgress?.("Saving sync manifest…");

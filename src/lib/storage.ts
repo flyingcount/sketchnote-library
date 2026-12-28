@@ -115,6 +115,11 @@ export interface SketchnoteStore {
   deleteNotebook(id: string): Promise<void>;
   /** Upsert a notebook from cloud sync, preserving its exact id and timestamps. */
   putSyncedNotebook(notebook: Notebook): Promise<void>;
+  /**
+   * Unfile notes whose notebook is gone and clear covers whose sketchnote is gone.
+   * Housekeeping only: does not bump `updatedAt`.
+   */
+  reconcileNotebookLinks(): Promise<void>;
 }
 
 interface BlobRecord {
@@ -500,20 +505,31 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
   }
 
   async update(id: string, patch: SketchnotePatch): Promise<Sketchnote> {
-    const current = await this.get(id);
-    if (!current) throw new Error("This sketchnote is no longer in the library.");
-    const sanitized = sanitizePatch(patch, current);
-    const { notebookId, ...rest } = sanitized;
-    const next: Sketchnote = { ...current, ...rest, updatedAt: new Date().toISOString() };
-    if ("notebookId" in sanitized) {
-      if (typeof notebookId === "string" && notebookId) next.notebookId = notebookId;
-      else delete next.notebookId;
-    } else if (!next.notebookId) {
-      delete next.notebookId;
-    }
     const db = await this.open();
     const tx = db.transaction(STORES.sketchnotes, "readwrite");
-    tx.objectStore(STORES.sketchnotes).put(next);
+    const notesStore = tx.objectStore(STORES.sketchnotes);
+    const next = await new Promise<Sketchnote>((resolve, reject) => {
+      const req = notesStore.get(id) as IDBRequest<unknown>;
+      req.onerror = () => reject(req.error ?? new Error("IndexedDB request failed"));
+      req.onsuccess = () => {
+        const current = req.result === undefined ? null : coerceSketchnote(req.result);
+        if (!current) {
+          reject(new Error("This sketchnote is no longer in the library."));
+          return;
+        }
+        const sanitized = sanitizePatch(patch, current);
+        const { notebookId, ...rest } = sanitized;
+        const updated: Sketchnote = { ...current, ...rest, updatedAt: new Date().toISOString() };
+        if ("notebookId" in sanitized) {
+          if (typeof notebookId === "string" && notebookId) updated.notebookId = notebookId;
+          else delete updated.notebookId;
+        } else if (!updated.notebookId) {
+          delete updated.notebookId;
+        }
+        notesStore.put(updated);
+        resolve(updated);
+      };
+    });
     await transactionDone(tx);
     return next;
   }
@@ -544,11 +560,10 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     if (names.includes(STORES.notebooks)) {
       const notebooksReq = tx.objectStore(STORES.notebooks).getAll() as IDBRequest<unknown[]>;
       notebooksReq.onsuccess = () => {
-        const now = new Date().toISOString();
         for (const raw of notebooksReq.result ?? []) {
           const notebook = coerceNotebook(raw);
           if (!notebook || notebook.coverSketchnoteId !== id) continue;
-          const next: Notebook = { ...notebook, updatedAt: now };
+          const next: Notebook = { ...notebook };
           delete next.coverSketchnoteId;
           tx.objectStore(STORES.notebooks).put(next);
         }
@@ -782,29 +797,99 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
   }
 
   async updateNotebook(id: string, patch: NotebookPatch): Promise<Notebook> {
-    const current = await this.getNotebook(id);
-    if (!current) throw new Error("This notebook is no longer in the library.");
-    const sanitized = sanitizeNotebookPatch(patch, current);
-    const next: Notebook = { ...current, ...sanitized, updatedAt: new Date().toISOString() };
-    if (!next.coverSketchnoteId) delete next.coverSketchnoteId;
-    if (!next.color) delete next.color;
-    return this.putNotebook(next);
+    const db = await this.open();
+    if (!db.objectStoreNames.contains(STORES.notebooks)) {
+      throw new Error("This notebook is no longer in the library.");
+    }
+    const tx = db.transaction(STORES.notebooks, "readwrite");
+    const notebooksStore = tx.objectStore(STORES.notebooks);
+    const next = await new Promise<Notebook>((resolve, reject) => {
+      const req = notebooksStore.get(id) as IDBRequest<unknown>;
+      req.onerror = () => reject(req.error ?? new Error("IndexedDB request failed"));
+      req.onsuccess = () => {
+        const current = req.result === undefined ? null : coerceNotebook(req.result);
+        if (!current) {
+          reject(new Error("This notebook is no longer in the library."));
+          return;
+        }
+        const sanitized = sanitizeNotebookPatch(patch, current);
+        const updated: Notebook = { ...current, ...sanitized, updatedAt: new Date().toISOString() };
+        if (!updated.coverSketchnoteId) delete updated.coverSketchnoteId;
+        if (!updated.color) delete updated.color;
+        const coerced = coerceNotebook(updated);
+        if (!coerced) {
+          reject(new Error("This notebook could not be saved."));
+          return;
+        }
+        notebooksStore.put(coerced);
+        resolve(coerced);
+      };
+    });
+    await transactionDone(tx);
+    return next;
   }
 
   async deleteNotebook(id: string): Promise<void> {
-    const notes = await this.list();
     const now = new Date().toISOString();
     const db = await this.open();
+    if (!db.objectStoreNames.contains(STORES.notebooks)) return;
     const tx = db.transaction([STORES.notebooks, STORES.sketchnotes], "readwrite");
+    const notesStore = tx.objectStore(STORES.sketchnotes);
+    const notesReq = notesStore.getAll() as IDBRequest<unknown[]>;
+    notesReq.onsuccess = () => {
+      for (const raw of notesReq.result ?? []) {
+        const note = coerceSketchnote(raw);
+        if (!note || note.notebookId !== id) continue;
+        const next: Sketchnote = { ...note };
+        delete next.notebookId;
+        notesStore.put(next);
+      }
+    };
     tx.objectStore(STORES.notebooks).delete(id);
-    for (const note of notes) {
-      if (note.notebookId !== id) continue;
-      const next: Sketchnote = { ...note, updatedAt: now };
-      delete next.notebookId;
-      tx.objectStore(STORES.sketchnotes).put(next);
-    }
     await transactionDone(tx);
     recordLocalDeletion("notebook", id, now);
+  }
+
+  async reconcileNotebookLinks(): Promise<void> {
+    const db = await this.open();
+    if (!db.objectStoreNames.contains(STORES.notebooks)) return;
+    const tx = db.transaction([STORES.notebooks, STORES.sketchnotes], "readwrite");
+    const notesStore = tx.objectStore(STORES.sketchnotes);
+    const notebooksStore = tx.objectStore(STORES.notebooks);
+    const notesReq = notesStore.getAll() as IDBRequest<unknown[]>;
+    const notebooksReq = notebooksStore.getAll() as IDBRequest<unknown[]>;
+    let notesReady = false;
+    let notebooksReady = false;
+    const apply = () => {
+      if (!notesReady || !notebooksReady) return;
+      const notes = (notesReq.result ?? []).map(coerceSketchnote).filter((row): row is Sketchnote => row !== null);
+      const notebooks = (notebooksReq.result ?? [])
+        .map(coerceNotebook)
+        .filter((row): row is Notebook => row !== null);
+      const notebookIds = new Set(notebooks.map((notebook) => notebook.id));
+      const noteIds = new Set(notes.map((note) => note.id));
+      for (const note of notes) {
+        if (!note.notebookId || notebookIds.has(note.notebookId)) continue;
+        const next: Sketchnote = { ...note };
+        delete next.notebookId;
+        notesStore.put(next);
+      }
+      for (const notebook of notebooks) {
+        if (!notebook.coverSketchnoteId || noteIds.has(notebook.coverSketchnoteId)) continue;
+        const next: Notebook = { ...notebook };
+        delete next.coverSketchnoteId;
+        notebooksStore.put(next);
+      }
+    };
+    notesReq.onsuccess = () => {
+      notesReady = true;
+      apply();
+    };
+    notebooksReq.onsuccess = () => {
+      notebooksReady = true;
+      apply();
+    };
+    await transactionDone(tx);
   }
 
   async putSyncedNotebook(notebook: Notebook): Promise<void> {

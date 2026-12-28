@@ -17,6 +17,18 @@ import {
 import { detectDocumentQuadOrFallback } from "@/lib/scan-detect";
 import { processScanBuffer, SCAN_TAG, nextScanPageNumber, scanDate, scanFileName, scanTitle } from "@/lib/scan-save";
 import {
+  beginScanGeneration,
+  createSaveLock,
+  endCornerDrag,
+  isActiveCornerDrag,
+  isStaleScanGeneration,
+  markPageSaved,
+  scanUiLocked,
+  startCornerDrag,
+  unsavedPageIndexes,
+  type CornerDrag,
+} from "@/lib/scan-session";
+import {
   CORNER_NAMES,
   clampQuad,
   cloneQuad,
@@ -85,7 +97,27 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
   const [activeCorner, setActiveCorner] = useState<CornerName>("tl");
   const [batch, setBatch] = useState<ReviewPage[]>([]);
   const [saving, setSaving] = useState(false);
-  const dragCorner = useRef<CornerName | null>(null);
+  const dragRef = useRef<CornerDrag | null>(null);
+  const generationRef = useRef(0);
+  const saveLockRef = useRef(createSaveLock());
+  const savingRef = useRef(false);
+  const quadRef = useRef<Quad | null>(null);
+  const bufferRef = useRef<PixelBuffer | null>(null);
+  const savedPageIndexesRef = useRef<number[]>([]);
+  const savePagesRef = useRef<ReviewPage[] | null>(null);
+  const savedNotesRef = useRef<Sketchnote[]>([]);
+
+  const bumpGeneration = () => {
+    generationRef.current = beginScanGeneration(generationRef.current);
+    return generationRef.current;
+  };
+
+  const rememberReview = (nextBuffer: PixelBuffer | null, nextQuad: Quad | null) => {
+    bufferRef.current = nextBuffer;
+    quadRef.current = nextQuad;
+    setBuffer(nextBuffer);
+    setQuad(nextQuad);
+  };
 
   const stopCamera = useCallback(() => {
     stopMediaStream(streamRef.current);
@@ -97,7 +129,10 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
-    return () => stopCamera();
+    return () => {
+      bumpGeneration();
+      stopCamera();
+    };
   }, [stopCamera]);
 
   useEffect(() => {
@@ -162,6 +197,9 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
   }, [step, buffer, quad, paperBoost]);
 
   const close = () => {
+    if (scanUiLocked(savingRef.current) || saveLockRef.current.isLocked()) return;
+    bumpGeneration();
+    dragRef.current = null;
     stopCamera();
     dialogRef.current?.close();
   };
@@ -170,8 +208,7 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
     stopCamera();
     setCameraReady(false);
     const detected = detectDocumentQuadOrFallback(next);
-    setBuffer(next);
-    setQuad(clampQuad(detected, next.width, next.height));
+    rememberReview(next, clampQuad(detected, next.width, next.height));
     setPaperBoost(true);
     setActiveCorner("tl");
     setStep("review");
@@ -180,26 +217,33 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
   };
 
   const loadBlob = async (blob: Blob) => {
+    if (scanUiLocked(savingRef.current)) return;
+    const started = bumpGeneration();
     setError(null);
     setStatus("Opening photo…");
     try {
       const next = await blobToScanBuffer(blob);
+      if (isStaleScanGeneration(started, generationRef.current)) return;
       beginReview(next);
     } catch {
+      if (isStaleScanGeneration(started, generationRef.current)) return;
       setError("That photo could not be opened. Try a PNG, JPG, or a photo from the camera.");
       setStatus("Point the camera at a paper page, or choose a photo.");
     }
   };
 
   const onPick = (list: FileList | null) => {
+    if (scanUiLocked(savingRef.current)) return;
     const file = list?.[0];
     if (file) void loadBlob(file);
   };
 
   const snap = () => {
+    if (scanUiLocked(savingRef.current)) return;
     const video = videoRef.current;
     if (!video || !cameraReady) return;
     try {
+      bumpGeneration();
       beginReview(videoFrameToBuffer(video));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not take that photo.");
@@ -208,52 +252,68 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
 
   const clientToImage = (clientX: number, clientY: number) => {
     const canvas = photoCanvasRef.current;
-    if (!canvas || !buffer) return null;
+    const currentBuffer = bufferRef.current;
+    if (!canvas || !currentBuffer) return null;
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
     return {
-      x: ((clientX - rect.left) / rect.width) * buffer.width,
-      y: ((clientY - rect.top) / rect.height) * buffer.height,
+      x: ((clientX - rect.left) / rect.width) * currentBuffer.width,
+      y: ((clientY - rect.top) / rect.height) * currentBuffer.height,
     };
   };
 
   const moveCorner = (corner: CornerName, clientX: number, clientY: number) => {
-    if (!buffer || !quad) return;
+    const currentBuffer = bufferRef.current;
+    const currentQuad = quadRef.current;
+    if (!currentBuffer || !currentQuad) return;
     const point = clientToImage(clientX, clientY);
     if (!point) return;
-    const next = cloneQuad(quad);
+    const next = cloneQuad(currentQuad);
     next[corner] = point;
-    setQuad(clampQuad(next, buffer.width, buffer.height));
+    const clamped = clampQuad(next, currentBuffer.width, currentBuffer.height);
+    quadRef.current = clamped;
+    setQuad(clamped);
+  };
+
+  const finishDrag = (pointerId?: number) => {
+    dragRef.current = endCornerDrag(dragRef.current, pointerId);
   };
 
   const rotate = () => {
-    if (!buffer || !quad) return;
-    const rotated = rotate90(buffer, 1);
-    const moved = rotateQuad90(quad, buffer.width, buffer.height, 1);
-    setBuffer(rotated);
-    setQuad(clampQuad(moved.quad, rotated.width, rotated.height));
+    const currentBuffer = bufferRef.current;
+    const currentQuad = quadRef.current;
+    if (!currentBuffer || !currentQuad || scanUiLocked(savingRef.current)) return;
+    const rotated = rotate90(currentBuffer, 1);
+    const moved = rotateQuad90(currentQuad, currentBuffer.width, currentBuffer.height, 1);
+    rememberReview(rotated, clampQuad(moved.quad, rotated.width, rotated.height));
     setStatus("Rotated the page.");
   };
 
   const currentPage = (): ReviewPage | null => {
-    if (!buffer || !quad) return null;
-    return { buffer, quad, paperBoost };
+    const currentBuffer = bufferRef.current;
+    const currentQuad = quadRef.current;
+    if (!currentBuffer || !currentQuad) return null;
+    return { buffer: currentBuffer, quad: currentQuad, paperBoost };
   };
 
   const addPage = () => {
+    if (scanUiLocked(savingRef.current)) return;
     const page = currentPage();
     if (!page) return;
+    bumpGeneration();
+    dragRef.current = null;
     setBatch((pages) => [...pages, page]);
-    setBuffer(null);
-    setQuad(null);
+    rememberReview(null, null);
     setCameraReady(false);
     setStep("capture");
     setStatus(`Page ${batch.length + 1} kept. Photograph the next page.`);
   };
 
   const retake = () => {
-    setBuffer(null);
-    setQuad(null);
+    if (scanUiLocked(savingRef.current)) return;
+    bumpGeneration();
+    dragRef.current = null;
+    rememberReview(null, null);
     setCameraReady(false);
     setStep("capture");
     setError(null);
@@ -261,10 +321,20 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
   };
 
   const save = async () => {
-    const pages = [...batch];
-    const current = currentPage();
-    if (current) pages.push(current);
-    if (pages.length === 0) return;
+    if (!saveLockRef.current.tryAcquire()) return;
+    savingRef.current = true;
+    if (!savePagesRef.current) {
+      const pages = [...batch];
+      const current = currentPage();
+      if (current) pages.push(current);
+      savePagesRef.current = pages;
+    }
+    const pages = savePagesRef.current;
+    if (pages.length === 0) {
+      saveLockRef.current.release();
+      savingRef.current = false;
+      return;
+    }
     setSaving(true);
     setError(null);
     setStatus(`Saving ${pages.length} page${pages.length === 1 ? "" : "s"}…`);
@@ -276,8 +346,8 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
         existing.map((note) => note.title),
         date,
       );
-      const saved: Sketchnote[] = [];
-      for (const page of pages) {
+      for (const index of unsavedPageIndexes(pages.length, savedPageIndexesRef.current)) {
+        const page = pages[index];
         const processed = processScanBuffer(page.buffer, page.quad, page.paperBoost);
         const blob = await bufferToJpegBlob(processed);
         const fileName = scanFileName(date, pageNumber);
@@ -300,16 +370,20 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
           date,
           tags: [SCAN_TAG],
         });
-        saved.push(created);
+        savedNotesRef.current = [...savedNotesRef.current, created];
+        savedPageIndexesRef.current = markPageSaved(savedPageIndexesRef.current, index);
         pageNumber++;
       }
       void store.requestPersistence?.();
       emitLibraryChange("add");
       stopCamera();
-      onSaved(saved);
+      onSaved(savedNotesRef.current);
     } catch (err) {
+      if (savedNotesRef.current.length > 0) emitLibraryChange("add");
       setError(err instanceof Error ? err.message : "Could not save the scan.");
       setSaving(false);
+      savingRef.current = false;
+      saveLockRef.current.release();
       setStatus("Could not save. You can try again.");
     }
   };
@@ -323,6 +397,7 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
       onClose={onClose}
       onCancel={(e) => {
         e.preventDefault();
+        if (scanUiLocked(savingRef.current) || saveLockRef.current.isLocked()) return;
         close();
       }}
       className="m-0 h-[100dvh] max-h-[100dvh] w-screen max-w-none bg-paper p-0 text-ink backdrop:bg-black/50 sm:m-auto sm:h-auto sm:max-h-[94dvh] sm:w-[min(96vw,56rem)] sm:rounded-2xl sm:border sm:border-line sm:shadow-2xl"
@@ -333,7 +408,13 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
           <h2 id="scan-dialog-title" className="text-lg font-semibold">
             Scan page
           </h2>
-          <button type="button" className="tap flex items-center justify-center rounded-full hover:bg-paper-deep" aria-label="Close scanner" onClick={close}>
+          <button
+            type="button"
+            className="tap flex items-center justify-center rounded-full hover:bg-paper-deep disabled:opacity-50"
+            aria-label="Close scanner"
+            disabled={saving}
+            onClick={close}
+          >
             <X aria-hidden className="h-5 w-5" />
           </button>
         </div>
@@ -408,16 +489,25 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
                     onFocus={() => setActiveCorner(corner)}
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      dragCorner.current = corner;
+                      dragRef.current = startCornerDrag(corner, e.pointerId);
                       setActiveCorner(corner);
                       e.currentTarget.setPointerCapture(e.pointerId);
                     }}
                     onPointerMove={(e) => {
-                      if (dragCorner.current !== corner) return;
+                      if (!isActiveCornerDrag(dragRef.current, corner, e.pointerId)) return;
                       moveCorner(corner, e.clientX, e.clientY);
                     }}
-                    onPointerUp={() => {
-                      dragCorner.current = null;
+                    onPointerUp={(e) => {
+                      finishDrag(e.pointerId);
+                    }}
+                    onPointerCancel={(e) => {
+                      finishDrag(e.pointerId);
+                    }}
+                    onLostPointerCapture={(e) => {
+                      finishDrag(e.pointerId);
+                    }}
+                    onBlur={() => {
+                      finishDrag();
                     }}
                     onKeyDown={(e) => {
                       const stepPx = e.shiftKey ? 12 : 2;
@@ -429,7 +519,14 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
                       else if (e.key === "ArrowDown") dy = stepPx;
                       else return;
                       e.preventDefault();
-                      setQuad(nudgeCorner(quad, corner, dx, dy, buffer.width, buffer.height));
+                      const currentBuffer = bufferRef.current;
+                      if (!currentBuffer) return;
+                      setQuad((current) => {
+                        if (!current) return current;
+                        const next = nudgeCorner(current, corner, dx, dy, currentBuffer.width, currentBuffer.height);
+                        quadRef.current = next;
+                        return next;
+                      });
                     }}
                   >
                     <span className="h-3 w-3 rounded-full bg-white" />
@@ -454,21 +551,23 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
                 className="tap mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent text-white shadow-lg hover:bg-accent-dark disabled:opacity-50"
                 aria-label="Take photo"
                 data-testid="scan-shutter"
-                disabled={!cameraReady}
+                disabled={!cameraReady || saving}
                 onClick={snap}
               >
                 <span className="h-12 w-12 rounded-full border-4 border-white" />
               </button>
               <button
                 type="button"
-                className="tap inline-flex items-center gap-1.5 rounded-xl border border-line px-3 font-medium hover:bg-paper-deep"
+                className="tap inline-flex items-center gap-1.5 rounded-xl border border-line px-3 font-medium hover:bg-paper-deep disabled:opacity-50"
+                disabled={saving}
                 onClick={() => cameraInput.current?.click()}
               >
                 <Camera aria-hidden className="h-4 w-4" /> Take photo
               </button>
               <button
                 type="button"
-                className="tap inline-flex items-center gap-1.5 rounded-xl border border-line px-3 font-medium hover:bg-paper-deep"
+                className="tap inline-flex items-center gap-1.5 rounded-xl border border-line px-3 font-medium hover:bg-paper-deep disabled:opacity-50"
+                disabled={saving}
                 onClick={() => fileInput.current?.click()}
               >
                 <ImagePlus aria-hidden className="h-4 w-4" /> Choose a photo
@@ -488,23 +587,42 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
           )}
           {step === "review" && (
             <>
-              <button type="button" className="tap inline-flex items-center gap-1.5 rounded-xl border border-line px-3 font-medium hover:bg-paper-deep" onClick={rotate} data-testid="scan-rotate">
+              <button
+                type="button"
+                className="tap inline-flex items-center gap-1.5 rounded-xl border border-line px-3 font-medium hover:bg-paper-deep disabled:opacity-50"
+                onClick={rotate}
+                disabled={saving}
+                data-testid="scan-rotate"
+              >
                 <RotateCw aria-hidden className="h-4 w-4" /> Rotate 90°
               </button>
               <button
                 type="button"
                 role="switch"
                 aria-checked={paperBoost}
-                className={`tap rounded-xl border px-3 font-medium ${paperBoost ? "border-accent bg-accent text-white" : "border-line hover:bg-paper-deep"}`}
+                disabled={saving}
+                className={`tap rounded-xl border px-3 font-medium disabled:opacity-50 ${paperBoost ? "border-accent bg-accent text-white" : "border-line hover:bg-paper-deep"}`}
                 onClick={() => setPaperBoost((v) => !v)}
                 data-testid="scan-paper-boost"
               >
                 Paper boost
               </button>
-              <button type="button" className="tap rounded-xl border border-line px-3 font-medium hover:bg-paper-deep" onClick={retake} data-testid="scan-retake">
+              <button
+                type="button"
+                className="tap rounded-xl border border-line px-3 font-medium hover:bg-paper-deep disabled:opacity-50"
+                onClick={retake}
+                disabled={saving}
+                data-testid="scan-retake"
+              >
                 Retake
               </button>
-              <button type="button" className="tap rounded-xl border border-line px-3 font-medium hover:bg-paper-deep" onClick={addPage} data-testid="scan-add-page">
+              <button
+                type="button"
+                className="tap rounded-xl border border-line px-3 font-medium hover:bg-paper-deep disabled:opacity-50"
+                onClick={addPage}
+                disabled={saving}
+                data-testid="scan-add-page"
+              >
                 Add page
               </button>
               <button
@@ -530,6 +648,7 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
         tabIndex={-1}
         aria-hidden
         data-testid="scan-camera-input"
+        disabled={saving}
         onChange={(e) => {
           onPick(e.target.files);
           e.target.value = "";
@@ -543,6 +662,7 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
         tabIndex={-1}
         aria-hidden
         data-testid="scan-file-input"
+        disabled={saving}
         onChange={(e) => {
           onPick(e.target.files);
           e.target.value = "";
