@@ -13,6 +13,7 @@ import { bufferToPngBlob, drawBuffer } from "@/lib/snip-capture";
 import { ICON_CATEGORIES, DEFAULT_ICON_CATEGORY } from "@/lib/palette";
 import { normalizeTags } from "@/lib/library";
 import { getStore } from "@/lib/storage";
+import { emitLibraryChange } from "@/lib/library-events";
 
 type Backdrop = "checker" | "paper" | "dark";
 
@@ -104,6 +105,7 @@ export function SnipDialog({ snip, sketchnoteId, page, defaultName, tagSuggestio
         height: cleaned.buffer.height,
         blob,
       });
+      emitLibraryChange("icon-snip");
       onSaved(name.trim());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save this icon.");

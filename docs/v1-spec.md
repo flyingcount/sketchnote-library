@@ -71,6 +71,16 @@ Layers:
 - **Printable icon cheat-sheets (`/cheatsheet`):** lay out selected Palette icons on **A4** or **US Letter** pages (portrait or landscape, 3–6 columns, grouped by category or flat, optional labels, tags, and dashed grid guidelines) to print / save as PDF or download as high-resolution PNG pages to keep beside the sketchbook.
 - **Handwriting OCR search:** runs local, same-origin Tesseract WASM OCR (`/ocr/`) once per uploaded scan (and on demand for existing scans or re-scans in the viewer) after paper-friendly contrast preprocessing, so handwritten titles and notes stay private on-device and are searchable across the library (with matched handwriting snippets on cards), with one-tap automatic tag suggestions.
 
+## 5a. OneDrive sync and Phase 4A automatic sync
+
+OneDrive sync is optional and still 100% client-side: the browser talks to Microsoft identity and Microsoft Graph only after the user taps **Connect OneDrive**. There is no app server.
+
+- Manual **Sync now** remains available.
+- **Auto-sync** (Phase 4A) is on by default when OneDrive is connected (`OneDriveConfig.autoSync`, where a missing value means on). The app syncs on open, when the tab becomes visible again (at most once per 60 seconds), when the device comes back online, and about 6 seconds after local adds, edits, OCR saves, deletes, and icon changes.
+- Only one sync runs at a time, including across tabs. A change during a running sync queues exactly one follow-up.
+- Failures never open a dialog by themselves. Offline skips quietly. An expired sign-in shows **Sign in again** on the OneDrive button. Graph errors show **Sync issue**, with details in the OneDrive dialog.
+- v1 OneDrive manifests (`MANIFEST_VERSION = 1`) and v1 config in `sketchnote-library.onedrive.config.v1` stay readable.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)
@@ -116,7 +126,7 @@ Icon categories: People, Arrows & Connectors, Frames & Banners, Concepts, Object
 ## 7. Non-goals
 
 - Drawing or shading inside the app. Drawing stays on paper.
-- Accounts, sign-in, or cloud sync in Phase 1 (the storage interface leaves room for optional sync later).
+- Accounts or a Sketchnote Library server. Optional OneDrive sync uses the user's own Microsoft account and stays in the browser.
 - Sharing with other people or public galleries.
 - Coupling with Sheet Music Library or Practice Pal.
 - Editing or rewriting the original scan. Display tweaks such as Paper boost are non-destructive.

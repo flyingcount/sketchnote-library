@@ -7,6 +7,7 @@ import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog } from "./metadata-form";
 import { getStore } from "@/lib/storage";
+import { emitLibraryChange, onLibrarySyncComplete } from "@/lib/library-events";
 import { normalizeTags } from "@/lib/library";
 import {
   ICON_CATEGORIES,
@@ -240,6 +241,12 @@ export function PaletteApp() {
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    return onLibrarySyncComplete((detail) => {
+      if (detail.pulled || detail.importedNoteIds.length > 0) void reload();
+    });
+  }, [reload]);
+
   const all = useMemo(() => icons ?? [], [icons]);
   const categories = useMemo(() => categoryCounts(all), [all]);
   const tags = useMemo(() => iconTagCounts(all), [all]);
@@ -441,6 +448,7 @@ export function PaletteApp() {
           onClose={() => setEditing(null)}
           onSave={async (patch) => {
             await getStore().updateIcon(editing.id, patch);
+            emitLibraryChange("icon-edit");
             await reload();
           }}
         />
@@ -452,6 +460,7 @@ export function PaletteApp() {
           confirmLabel="Delete icon"
           onConfirm={async () => {
             await getStore().deleteIcon(deleting.id);
+            emitLibraryChange("icon-delete");
             await reload();
           }}
           onClose={() => setDeleting(null)}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { NotebookPen } from "lucide-react";
 import { OfflineIndicator } from "./offline-indicator";
+import { OneDriveHeaderControls } from "./onedrive-header-controls";
 
 export function AppHeader({ children }: { children?: React.ReactNode }) {
   return (
@@ -16,6 +17,7 @@ export function AppHeader({ children }: { children?: React.ReactNode }) {
         </Link>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <OfflineIndicator />
+          <OneDriveHeaderControls />
           {children}
         </div>
       </div>

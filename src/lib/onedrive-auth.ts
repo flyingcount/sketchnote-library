@@ -29,6 +29,11 @@ export interface OneDriveConfig {
   syncFolder: string;
   /** ISO timestamp of the last successful sync, if any. */
   lastSyncAt: string | null;
+  /**
+   * Automatic OneDrive sync. Optional so v1 configs stay valid.
+   * `undefined` means on.
+   */
+  autoSync?: boolean;
 }
 
 export interface OneDriveAccount {
@@ -112,6 +117,7 @@ export function readOneDriveConfig(storage: StorageLike | null = getLocalStorage
       syncFolder:
         typeof parsed.syncFolder === "string" ? sanitizeSyncFolderName(parsed.syncFolder) : DEFAULT_SYNC_FOLDER,
       lastSyncAt: typeof parsed.lastSyncAt === "string" ? parsed.lastSyncAt : null,
+      autoSync: typeof parsed.autoSync === "boolean" ? parsed.autoSync : undefined,
     };
   } catch {
     return defaults;
@@ -129,6 +135,7 @@ export function writeOneDriveConfig(
     syncFolder:
       patch.syncFolder !== undefined ? sanitizeSyncFolderName(patch.syncFolder) : current.syncFolder,
     lastSyncAt: patch.lastSyncAt !== undefined ? patch.lastSyncAt : current.lastSyncAt,
+    autoSync: patch.autoSync !== undefined ? patch.autoSync : current.autoSync,
   };
   if (storage) {
     try {

@@ -21,6 +21,7 @@ import {
 import { renderCheatSheetPageToPng } from "@/lib/cheatsheet-export";
 import { categoryCounts, filterAndSortIcons, normalizeCategory } from "@/lib/palette";
 import { getStore } from "@/lib/storage";
+import { onLibrarySyncComplete } from "@/lib/library-events";
 import type { SnippedIcon } from "@/lib/types";
 
 const PREFS_KEY = "sketchnote-library:cheatsheet";
@@ -195,6 +196,16 @@ export function CheatSheetApp() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    return onLibrarySyncComplete((detail) => {
+      if (!detail.pulled && detail.importedNoteIds.length === 0) return;
+      void getStore()
+        .listIcons()
+        .then((list) => setIcons(list))
+        .catch(() => undefined);
+    });
   }, []);
 
   const updateOptions = (patch: Partial<CheatSheetOptions>) => {

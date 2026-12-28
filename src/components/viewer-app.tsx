@@ -21,7 +21,9 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { OfflineIndicator } from "./offline-indicator";
+import { OneDriveHeaderControls } from "./onedrive-header-controls";
 import { MetadataFields, valuesFrom, type MetadataValues } from "./metadata-form";
+import { emitLibraryChange, onLibrarySyncComplete } from "@/lib/library-events";
 import { openPdf, pdfPageSize, renderPdfPage } from "@/lib/pdf";
 import { getStore } from "@/lib/storage";
 import { normalizeTags, tagCounts } from "@/lib/library";
@@ -182,6 +184,24 @@ export function ViewerApp() {
     };
   }, [id, requestedPage]);
 
+  useEffect(() => {
+    return onLibrarySyncComplete((detail) => {
+      if (!id || (!detail.pulled && detail.importedNoteIds.length === 0)) return;
+      void getStore()
+        .get(id)
+        .then((found) => {
+          if (!found) {
+            setStatus("missing");
+            return;
+          }
+          setNote(found);
+          setDraft((current) => (saveState === "saving" ? current : valuesFrom(found)));
+          setOcrDraft(found.ocrText ?? "");
+        })
+        .catch(() => undefined);
+    });
+  }, [id, saveState]);
+
   // Track the available viewing area.
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -299,6 +319,7 @@ export function ViewerApp() {
     setSaveState("saving");
     try {
       const updated = await getStore().update(note.id, { ...draft, ocrText: ocrDraft });
+      emitLibraryChange("metadata");
       setNote(updated);
       setDraft(valuesFrom(updated));
       setSaveState("saved");
@@ -329,6 +350,7 @@ export function ViewerApp() {
         ocrUpdatedAt: new Date().toISOString(),
         suggestedTags,
       });
+      emitLibraryChange("ocr");
       setNote(updated);
       setOcrDraft(updated.ocrText ?? "");
     } catch {
@@ -336,6 +358,7 @@ export function ViewerApp() {
         const updated = await getStore()
           .update(note.id, { ocrStatus: "error", ocrUpdatedAt: new Date().toISOString() })
           .catch(() => note);
+        emitLibraryChange("ocr");
         setNote(updated);
       }
     } finally {
@@ -350,6 +373,7 @@ export function ViewerApp() {
     setDraft({ ...draft, tags: nextTags });
     try {
       const updated = await getStore().update(note.id, { tags: nextTags, suggestedTags: nextSuggested });
+      emitLibraryChange("metadata");
       setNote(updated);
       setDraft(valuesFrom(updated));
     } catch {
@@ -362,6 +386,7 @@ export function ViewerApp() {
     const nextSuggested = (note.suggestedTags ?? []).filter((t) => t !== tag);
     try {
       const updated = await getStore().update(note.id, { suggestedTags: nextSuggested });
+      emitLibraryChange("metadata");
       setNote(updated);
     } catch {
       // Ignore dismiss failure.
@@ -534,6 +559,7 @@ export function ViewerApp() {
             {note?.title ?? "Opening…"}
           </h1>
           <OfflineIndicator />
+          <OneDriveHeaderControls compact />
           <button
             type="button"
             className={`${toolButton} ${snipMode ? "bg-accent hover:bg-accent-dark" : ""}`}

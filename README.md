@@ -42,7 +42,8 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 | --- | --- |
 | **Phase 1** | Sketchnote library: upload PDFs and page images, thumbnails, tags, search, sort, viewer with paper-contrast boost, backup, installable offline PWA. |
 | **Phase 2** | **Icon Sniper:** snip hand-drawn icons from scanned pages with a rectangle or freehand lasso. The paper is removed smoothly into transparency while pencil and marker shading is kept, the snip is trimmed tightly to the outermost strokes, and a quick eraser removes stray marks. Snips go into a tagged **Icon Palette**, linked back to the source page, with one-tap copy as a transparent PNG. |
-| **Phase 3 (this release)** | Printable A4 / US Letter icon cheat-sheets (print / Save as PDF and PNG download), and local on-device handwriting OCR search with editable extracted text and one-tap automatic tag suggestions. |
+| **Phase 3** | Printable A4 / US Letter icon cheat-sheets (print / Save as PDF and PNG download), and local on-device handwriting OCR search with editable extracted text and one-tap automatic tag suggestions. |
+| **Phase 4A (this release)** | Automatic OneDrive sync: PC, iPad, and phone stay in sync without tapping **Sync now**, with an Auto-sync switch and a quiet status next to the OneDrive button. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
@@ -121,8 +122,22 @@ Before connecting for the first time, create a free Microsoft App ID (takes abou
 11. Tap **Connect OneDrive**, sign in to Microsoft, and accept the OneDrive permission prompt.
 
 Once connected:
-- Tap **Sync now** to sync your sketchnotes and snipped icons with the **Sketchnote Library** folder in OneDrive (and automatically import any PDF or image scans you dropped directly into that folder).
+- **Auto-sync** is on by default. Sketchnote Library quietly syncs when you open the app, when you come back to it, and a few seconds after you add, edit, or delete a sketchnote or icon. You do not need to tap **Sync now** for everyday use.
+- A small status next to **OneDrive** shows **Syncing…**, **Synced**, **Offline**, **Sign in again**, or **Sync issue**. If it says **Sign in again**, tap **OneDrive** and connect once more. If it says **Sync issue**, tap **OneDrive** to read the details.
+- To turn automatic sync off: tap **OneDrive** → turn **Auto-sync** off. You can still tap **Sync now** whenever you like.
+- Tap **Sync now** to sync your sketchnotes and snipped icons with the **Sketchnote Library** folder in OneDrive (and import any PDF or image scans you dropped directly into that folder).
 - Tap **Add from OneDrive…** to browse any folder in your OneDrive and add scans straight into your library.
+
+### Turn Auto-sync on or off
+
+1. Open Sketchnote Library.
+2. Tap **OneDrive** in the top bar.
+3. If you are not connected yet, tap **Connect OneDrive** and sign in.
+4. Find the **Auto-sync** switch.
+5. Tap the switch so it is on (the switch turns terracotta) or off (the switch turns pale).
+6. Tap the **X** to close the OneDrive window.
+
+Leave Auto-sync on if you use Sketchnote Library on a PC, iPad, and phone and want them to stay in step.
 
 ## Moving your library to another device
 

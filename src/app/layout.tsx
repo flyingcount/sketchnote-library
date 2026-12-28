@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { AutoSyncProvider } from "@/components/auto-sync-provider";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 
 export const metadata: Metadata = {
@@ -37,7 +38,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <meta name="apple-mobile-web-app-capable" content="yes" />
       </head>
       <body className="antialiased">
-        {children}
+        <AutoSyncProvider>{children}</AutoSyncProvider>
         <ServiceWorkerRegister />
       </body>
     </html>
