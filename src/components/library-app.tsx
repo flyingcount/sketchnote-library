@@ -41,6 +41,7 @@ import {
   pageLabel,
   tagCounts,
 } from "@/lib/library";
+import { resolveNotebookFilter } from "@/lib/notebook-links";
 import { suggestTagsFromOcr } from "@/lib/ocr";
 import { runOcrOnBlob } from "@/lib/ocr-client";
 import { ACCEPT_ATTRIBUTE, MAX_BACKUP_BYTES, validateUpload } from "@/lib/files";
@@ -163,6 +164,7 @@ export function LibraryApp() {
       const [listed, listedNotebooks] = await Promise.all([store.list(), store.listNotebooks()]);
       setNotes(listed);
       setNotebooks(listedNotebooks);
+      setNotebookFilter((current) => resolveNotebookFilter(current, listedNotebooks));
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not open the library on this device.");

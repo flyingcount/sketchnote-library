@@ -411,4 +411,143 @@ describe("onedrive-sync", () => {
     expect(await storeB.get(noteA.id)).not.toBeNull();
     expect((await storeB.get(noteA.id))?.notebookId).toBeUndefined();
   });
+
+  it("does not let a notebook unfile overwrite a newer remote sketchnote edit", async () => {
+    const drive = createFakeOneDrive();
+    const storeA = new IndexedDbSketchnoteStore(indexedDB, `sync-unfile-a-${Math.random()}`);
+    const storageA = memoryStorage();
+    const storeB = new IndexedDbSketchnoteStore(indexedDB, `sync-unfile-b-${Math.random()}`);
+    const storageB = memoryStorage();
+
+    const noteA = await storeA.add({
+      file: new Blob([PNG_BYTES], { type: "image/png" }),
+      thumbnail: null,
+      fileName: "stale.png",
+      mimeType: "image/png",
+      pageCount: 1,
+      title: "Stale title",
+      tags: ["old"],
+    });
+    await storeA.putNotebook({
+      id: "nb-stale",
+      name: "Stale",
+      order: 1,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T10:00:00.000Z",
+    });
+    await storeA.update(noteA.id, { notebookId: "nb-stale" });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeA,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageA,
+    });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeB,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageB,
+    });
+
+    await new Promise((r) => setTimeout(r, 15));
+    await storeB.update(noteA.id, { title: "Newer remote title", tags: ["fresh"], notes: "kept" });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeB,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageB,
+    });
+
+    await storeA.deleteNotebook("nb-stale");
+    recordLocalDeletion("notebook", "nb-stale", new Date().toISOString(), storageA);
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeA,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageA,
+    });
+
+    const kept = await storeA.get(noteA.id);
+    expect(kept?.title).toBe("Newer remote title");
+    expect(kept?.tags).toEqual(["fresh"]);
+    expect(kept?.notes).toBe("kept");
+    expect(kept?.notebookId).toBeUndefined();
+  });
+
+  it("does not let a cleared cover overwrite a newer remote notebook edit", async () => {
+    const drive = createFakeOneDrive();
+    const storeA = new IndexedDbSketchnoteStore(indexedDB, `sync-cover-a-${Math.random()}`);
+    const storageA = memoryStorage();
+    const storeB = new IndexedDbSketchnoteStore(indexedDB, `sync-cover-b-${Math.random()}`);
+    const storageB = memoryStorage();
+
+    const noteA = await storeA.add({
+      file: new Blob([PNG_BYTES], { type: "image/png" }),
+      thumbnail: null,
+      fileName: "cover.png",
+      mimeType: "image/png",
+      pageCount: 1,
+      title: "Cover note",
+    });
+    await storeA.putNotebook({
+      id: "nb-cover",
+      name: "Old name",
+      coverSketchnoteId: noteA.id,
+      color: "#b4542a",
+      order: 1,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T10:00:00.000Z",
+    });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeA,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageA,
+    });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeB,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageB,
+    });
+
+    await new Promise((r) => setTimeout(r, 15));
+    await storeB.updateNotebook("nb-cover", { name: "Newer name", color: "#1e3a5f" });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeB,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageB,
+    });
+
+    await storeA.delete(noteA.id);
+    recordLocalDeletion("sketchnote", noteA.id, new Date().toISOString(), storageA);
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeA,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageA,
+    });
+
+    const notebook = await storeA.getNotebook("nb-cover");
+    expect(notebook?.name).toBe("Newer name");
+    expect(notebook?.color).toBe("#1e3a5f");
+    expect(notebook?.coverSketchnoteId).toBeUndefined();
+  });
 });

@@ -296,11 +296,65 @@ describe("notebooks and IndexedDB v2", () => {
     expect((await store.getNotebook("nb-books"))?.name).toBe("Reading");
     expect((await store.getNotebook("nb-books"))?.coverSketchnoteId).toBe(note.id);
 
+    const filedAt = (await store.get(note.id))!.updatedAt;
     await store.deleteNotebook("nb-books");
     expect(await store.getNotebook("nb-books")).toBeNull();
     const unfiled = await store.get(note.id);
     expect(unfiled).not.toBeNull();
     expect(unfiled?.notebookId).toBeUndefined();
+    expect(unfiled?.updatedAt).toBe(filedAt);
+  });
+
+  it("unfiles notebook members without clobbering a concurrent metadata edit", async () => {
+    const note = await store.add({
+      file: pdfBlob(),
+      thumbnail: null,
+      fileName: "edit.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+      title: "Old title",
+    });
+    await store.putNotebook({
+      id: "nb-edit",
+      name: "Edits",
+      order: 1,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T10:00:00.000Z",
+    });
+    await store.update(note.id, { notebookId: "nb-edit" });
+    await Promise.all([
+      store.update(note.id, { title: "OCR title", notes: "fresh notes" }),
+      store.deleteNotebook("nb-edit"),
+    ]);
+    const latest = await store.get(note.id);
+    expect(latest?.notebookId).toBeUndefined();
+    expect(latest?.title).toBe("OCR title");
+    expect(latest?.notes).toBe("fresh notes");
+  });
+
+  it("clears a notebook cover without bumping the notebook timestamp", async () => {
+    const note = await store.add({
+      file: pdfBlob(),
+      thumbnail: null,
+      fileName: "cover.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+    });
+    await store.putNotebook({
+      id: "nb-cover",
+      name: "Covers",
+      coverSketchnoteId: note.id,
+      color: "#1e3a5f",
+      order: 1,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T10:00:00.000Z",
+    });
+    await store.delete(note.id);
+    const notebook = await store.getNotebook("nb-cover");
+    expect(notebook?.coverSketchnoteId).toBeUndefined();
+    expect(notebook?.updatedAt).toBe("2026-12-28T10:00:00.000Z");
+    expect(notebook?.name).toBe("Covers");
+    expect(notebook?.color).toBe("#1e3a5f");
   });
 
   it("imports a v1 backup and round-trips notebooks, dropping unknown notebook ids", async () => {

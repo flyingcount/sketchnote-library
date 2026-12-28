@@ -53,11 +53,30 @@ export function bufferToJpegBlob(buffer: PixelBuffer, quality = SCAN_JPEG_QUALIT
   });
 }
 
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not decode that photo."));
+    img.src = url;
+  });
+}
+
 async function bitmapFromBlob(blob: Blob): Promise<ImageBitmap> {
   try {
     return await createImageBitmap(blob, { imageOrientation: "from-image" });
   } catch {
-    return await createImageBitmap(blob);
+    try {
+      return await createImageBitmap(blob);
+    } catch {
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = await loadImage(url);
+        return await createImageBitmap(img);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
   }
 }
 
