@@ -2,13 +2,15 @@
  *
  * Sketchnotes themselves live in IndexedDB, so the app works offline once its shell is
  * cached. This worker:
- * - precaches the app shell, manifest, icons, offline page and the pdf.js worker;
+ * - precaches the app shell, viewer, Icon Palette, Cheat-sheets, manifest, icons, offline
+ *   page and the pdf.js worker;
  * - serves pages network-first, falling back to the cached page, then /offline.html;
- * - caches same-origin static assets (scripts, styles, pdf.js files, icons) as they load;
+ * - caches same-origin static assets (scripts, styles, pdf.js files, local OCR assets,
+ *   icons) as they load;
  * - ignores non-GET requests and anything cross-origin, and never caches /api/ requests.
  */
 
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = "skl-static-" + VERSION;
 const PAGE_CACHE = "skl-pages-" + VERSION;
 const OFFLINE_PAGE = "/offline.html";
@@ -49,6 +51,7 @@ self.addEventListener("install", (event) => {
           precachePage(cache, "/"),
           precachePage(cache, "/view"),
           precachePage(cache, "/palette"),
+          precachePage(cache, "/cheatsheet"),
         ]),
       )
       .then(() => self.skipWaiting()),
@@ -76,6 +79,7 @@ function isStaticAsset(url) {
   return (
     path.startsWith("/_next/static/") ||
     path.startsWith("/pdfjs/") ||
+    path.startsWith("/ocr/") ||
     path.startsWith("/icons/") ||
     path === "/manifest.webmanifest" ||
     path === OFFLINE_PAGE
@@ -104,8 +108,11 @@ async function pageNetworkFirst(request, url) {
       }
     }
     return response;
-  } catch {
+  } catch (error) {
     let cached = await cache.match(request);
+    if (!cached && url.pathname === "/cheatsheet") {
+      cached = (await cache.match("/cheatsheet")) || (await (await caches.open(STATIC_CACHE)).match("/cheatsheet"));
+    }
     if (!cached && url.pathname === "/palette") {
       // The Icon Palette is one page; icons are read from IndexedDB on the device.
       cached = (await cache.match("/palette")) || (await (await caches.open(STATIC_CACHE)).match("/palette"));

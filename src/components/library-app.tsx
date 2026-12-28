@@ -10,6 +10,7 @@ import {
   List,
   Pencil,
   Plus,
+  ScanText,
   Search,
   Trash2,
   Upload,
@@ -23,9 +24,12 @@ import {
   filterAndSort,
   formatBytes,
   formatDate,
+  ocrMatchSnippet,
   pageLabel,
   tagCounts,
 } from "@/lib/library";
+import { suggestTagsFromOcr } from "@/lib/ocr";
+import { runOcrOnBlob } from "@/lib/ocr-client";
 import { ACCEPT_ATTRIBUTE, MAX_BACKUP_BYTES, validateUpload } from "@/lib/files";
 import { prepareUpload } from "@/lib/pdf";
 import { backupFileName, getStore } from "@/lib/storage";
@@ -120,6 +124,7 @@ export function LibraryApp() {
   const [sort, setSort] = useState<SortOrder>("newest");
   const [view, setView] = useState<ViewMode>("grid");
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  const [ocrProgress, setOcrProgress] = useState<{ current: number; total: number; title: string; status: string } | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const [editing, setEditing] = useState<Sketchnote | null>(null);
@@ -156,6 +161,49 @@ export function LibraryApp() {
     () => filterAndSort(all, { search, tags: selectedTags, sort }),
     [all, search, selectedTags, sort],
   );
+  const unscanned = useMemo(() => all.filter((n) => !n.ocrUpdatedAt), [all]);
+
+  const runOcrQueue = useCallback(
+    async (targets: Sketchnote[], existingLibraryTags: string[]) => {
+      if (targets.length === 0) return;
+      const store = getStore();
+      for (const [index, target] of targets.entries()) {
+        setOcrProgress({ current: index + 1, total: targets.length, title: target.title, status: "Reading handwriting…" });
+        try {
+          const blob = await store.getFile(target.id);
+          if (!blob) continue;
+          const ocrText = await runOcrOnBlob(blob, target.mimeType, (p) => {
+            setOcrProgress({ current: index + 1, total: targets.length, title: target.title, status: p.status });
+          });
+          const latest = (await store.get(target.id)) ?? target;
+          const suggestedTags = suggestTagsFromOcr({
+            ocrText,
+            title: latest.title,
+            source: latest.source,
+            existingTags: latest.tags,
+            libraryTags: existingLibraryTags,
+          });
+          await store.update(target.id, {
+            ocrText,
+            ocrStatus: "done",
+            ocrUpdatedAt: new Date().toISOString(),
+            suggestedTags,
+          });
+          await reload();
+        } catch {
+          await store
+            .update(target.id, {
+              ocrStatus: "error",
+              ocrUpdatedAt: new Date().toISOString(),
+            })
+            .catch(() => undefined);
+          await reload();
+        }
+      }
+      setOcrProgress(null);
+    },
+    [reload],
+  );
 
   const addFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -164,6 +212,7 @@ export function LibraryApp() {
       setUploading({ done: 0, total: files.length });
       const problems: string[] = [];
       let added = 0;
+      const addedNotes: Sketchnote[] = [];
       for (const [index, file] of files.entries()) {
         try {
           const check = await validateUpload(file);
@@ -180,13 +229,14 @@ export function LibraryApp() {
               continue;
             }
           }
-          await getStore().add({
+          const created = await getStore().add({
             file: file.type === check.mimeType ? file : new Blob([file], { type: check.mimeType }),
             thumbnail: prepared.thumbnail,
             fileName: file.name,
             mimeType: check.mimeType,
             pageCount: prepared.pageCount,
           });
+          addedNotes.push(created);
           added++;
         } catch (err) {
           problems.push(`“${file.name}” could not be saved${err instanceof Error ? `: ${err.message}` : ""}.`);
@@ -201,8 +251,12 @@ export function LibraryApp() {
         ...(added > 0 ? [`Added ${added} sketchnote${added === 1 ? "" : "s"}.`] : []),
         ...problems,
       ]);
+      if (addedNotes.length > 0) {
+        const libTags = tagCounts(await getStore().list()).map((t) => t.tag);
+        void runOcrQueue(addedNotes, libTags);
+      }
     },
-    [reload],
+    [reload, runOcrQueue],
   );
 
   const toggleTag = (tag: string) =>
@@ -374,6 +428,14 @@ export function LibraryApp() {
               Adding {uploading.done} of {uploading.total}…
             </p>
           )}
+          {ocrProgress && (
+            <p className="flex items-center gap-2 rounded-xl border border-line bg-card px-4 py-2.5 text-sm text-ink-soft" data-testid="ocr-progress">
+              <ScanText aria-hidden className="h-4 w-4 shrink-0 text-accent" />
+              <span>
+                {ocrProgress.status} ({ocrProgress.current} of {ocrProgress.total}: {ocrProgress.title})
+              </span>
+            </p>
+          )}
           {messages.length > 0 && (
             <div className="flex items-start gap-2 rounded-xl border border-line bg-card px-4 py-3" data-testid="messages">
               <ul className="flex-1 space-y-1 text-sm text-ink-soft">
@@ -408,7 +470,7 @@ export function LibraryApp() {
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search title, source, tags, notes"
+                  placeholder="Search title, source, tags, notes, handwriting"
                   className="tap w-full rounded-xl border border-line bg-card pl-10 pr-3 text-base placeholder:text-ink-faint"
                   data-testid="search"
                 />
@@ -493,11 +555,24 @@ export function LibraryApp() {
               </div>
             )}
 
-            <p className="text-sm text-ink-faint" data-testid="result-count">
-              {visible.length === all.length
-                ? `${all.length} sketchnote${all.length === 1 ? "" : "s"}`
-                : `${visible.length} of ${all.length} sketchnotes`}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-ink-faint" data-testid="result-count">
+                {visible.length === all.length
+                  ? `${all.length} sketchnote${all.length === 1 ? "" : "s"}`
+                  : `${visible.length} of ${all.length} sketchnotes`}
+              </p>
+              {unscanned.length > 0 && !ocrProgress && (
+                <button
+                  type="button"
+                  onClick={() => void runOcrQueue(unscanned, tags.map((t) => t.tag))}
+                  className="tap inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 text-sm font-medium text-ink-soft hover:bg-paper-deep"
+                  data-testid="scan-all-ocr-btn"
+                >
+                  <ScanText aria-hidden className="h-4 w-4 text-accent" />
+                  Scan handwriting ({unscanned.length})
+                </button>
+              )}
+            </div>
           </section>
         )}
 
@@ -542,6 +617,14 @@ export function LibraryApp() {
                     {formatDate(note.date)} · {pageLabel(note.pageCount)}
                   </p>
                   {note.source && <p className="line-clamp-1 text-sm text-ink-soft">{note.source}</p>}
+                  {(() => {
+                    const snippet = ocrMatchSnippet(note, search);
+                    return snippet ? (
+                      <p className="line-clamp-2 rounded-lg bg-paper px-2 py-1 text-xs text-ink-soft" data-testid="ocr-snippet">
+                        <span className="font-medium text-accent-dark">Handwriting:</span> {snippet}
+                      </p>
+                    ) : null;
+                  })()}
                   <TagList tags={note.tags} onTag={toggleTag} />
                   <div className="mt-auto flex justify-end gap-1 pt-1">
                     <button
@@ -581,6 +664,14 @@ export function LibraryApp() {
                     {formatBytes(note.fileSize)}
                   </p>
                   {note.source && <p className="truncate text-sm text-ink-soft">{note.source}</p>}
+                  {(() => {
+                    const snippet = ocrMatchSnippet(note, search);
+                    return snippet ? (
+                      <p className="truncate rounded-lg bg-paper px-2 py-0.5 text-xs text-ink-soft" data-testid="ocr-snippet">
+                        <span className="font-medium text-accent-dark">Handwriting:</span> {snippet}
+                      </p>
+                    ) : null;
+                  })()}
                   <TagList tags={note.tags} onTag={toggleTag} />
                 </div>
                 <div className="flex shrink-0 gap-1">
@@ -610,7 +701,7 @@ export function LibraryApp() {
       {editing && (
         <MetadataDialog
           note={editing}
-          suggestions={tags.map((t) => t.tag)}
+          suggestions={[...(editing.suggestedTags ?? []), ...tags.map((t) => t.tag)]}
           onSave={(patch) => saveEdit(editing, patch)}
           onClose={() => setEditing(null)}
         />

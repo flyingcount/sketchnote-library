@@ -11,6 +11,7 @@ import {
   Contrast,
   Download,
   Lasso,
+  ScanText,
   Scissors,
   SquareDashed,
   Info,
@@ -23,7 +24,9 @@ import { OfflineIndicator } from "./offline-indicator";
 import { MetadataFields, valuesFrom, type MetadataValues } from "./metadata-form";
 import { openPdf, pdfPageSize, renderPdfPage } from "@/lib/pdf";
 import { getStore } from "@/lib/storage";
-import { tagCounts } from "@/lib/library";
+import { normalizeTags, tagCounts } from "@/lib/library";
+import { suggestTagsFromOcr } from "@/lib/ocr";
+import { runOcrOnBlob } from "@/lib/ocr-client";
 import {
   clampPage,
   fitScale,
@@ -89,6 +92,8 @@ export function ViewerApp() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [draft, setDraft] = useState<MetadataValues | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [ocrDraft, setOcrDraft] = useState("");
+  const [ocrRunning, setOcrRunning] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [snipMode, setSnipMode] = useState(false);
   const [snipShape, setSnipShape] = useState<SnipShape>("rectangle");
@@ -127,6 +132,7 @@ export function ViewerApp() {
         }
         setNote(found);
         setDraft(valuesFrom(found));
+        setOcrDraft(found.ocrText ?? "");
         const blob = await store.getFile(id);
         if (!active) return;
         if (!blob) {
@@ -292,13 +298,73 @@ export function ViewerApp() {
     if (!note || !draft) return;
     setSaveState("saving");
     try {
-      const updated = await getStore().update(note.id, draft);
+      const updated = await getStore().update(note.id, { ...draft, ocrText: ocrDraft });
       setNote(updated);
       setDraft(valuesFrom(updated));
       setSaveState("saved");
       setTimeout(() => setSaveState("idle"), 2000);
     } catch {
       setSaveState("error");
+    }
+  };
+
+  const runViewerOcr = async () => {
+    if (!note || ocrRunning) return;
+    setOcrRunning("Reading handwriting…");
+    try {
+      const store = getStore();
+      const blob = await store.getFile(note.id);
+      if (!blob) throw new Error("Original scan file could not be loaded.");
+      const ocrText = await runOcrOnBlob(blob, note.mimeType, (p) => setOcrRunning(p.status));
+      const suggestedTags = suggestTagsFromOcr({
+        ocrText,
+        title: draft?.title ?? note.title,
+        source: draft?.source ?? note.source,
+        existingTags: draft?.tags ?? note.tags,
+        libraryTags: suggestions,
+      });
+      const updated = await store.update(note.id, {
+        ocrText,
+        ocrStatus: "done",
+        ocrUpdatedAt: new Date().toISOString(),
+        suggestedTags,
+      });
+      setNote(updated);
+      setOcrDraft(updated.ocrText ?? "");
+    } catch {
+      if (note) {
+        const updated = await getStore()
+          .update(note.id, { ocrStatus: "error", ocrUpdatedAt: new Date().toISOString() })
+          .catch(() => note);
+        setNote(updated);
+      }
+    } finally {
+      setOcrRunning(null);
+    }
+  };
+
+  const acceptSuggestedTag = async (tag: string) => {
+    if (!note || !draft) return;
+    const nextTags = normalizeTags([...draft.tags, tag]);
+    const nextSuggested = (note.suggestedTags ?? []).filter((t) => t !== tag);
+    setDraft({ ...draft, tags: nextTags });
+    try {
+      const updated = await getStore().update(note.id, { tags: nextTags, suggestedTags: nextSuggested });
+      setNote(updated);
+      setDraft(valuesFrom(updated));
+    } catch {
+      // Keep draft updated so user can still save.
+    }
+  };
+
+  const dismissSuggestedTag = async (tag: string) => {
+    if (!note) return;
+    const nextSuggested = (note.suggestedTags ?? []).filter((t) => t !== tag);
+    try {
+      const updated = await getStore().update(note.id, { suggestedTags: nextSuggested });
+      setNote(updated);
+    } catch {
+      // Ignore dismiss failure.
     }
   };
 
@@ -731,6 +797,80 @@ export function ViewerApp() {
                 {saveState === "saved" ? "Saved" : saveState === "error" ? "Could not save" : ""}
               </span>
             </div>
+
+            <section className="mt-6 border-t border-line pt-4" aria-label="Handwriting search">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-ink">Handwriting search (OCR)</h3>
+                  <p className="text-xs text-ink-faint" data-testid="viewer-ocr-status">
+                    {ocrRunning
+                      ? ocrRunning
+                      : note.ocrStatus === "done"
+                        ? "Indexed on this device"
+                        : note.ocrStatus === "error"
+                          ? "Last scan had an error"
+                          : "Not scanned yet"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void runViewerOcr()}
+                  disabled={Boolean(ocrRunning)}
+                  className="tap inline-flex items-center gap-1.5 rounded-xl border border-line bg-paper px-3 text-sm font-medium text-ink hover:bg-paper-deep disabled:opacity-60"
+                  data-testid="viewer-run-ocr"
+                >
+                  <ScanText aria-hidden className="h-4 w-4 text-accent" />
+                  {ocrRunning ? "Scanning…" : note.ocrUpdatedAt ? "Re-scan" : "Scan handwriting"}
+                </button>
+              </div>
+
+              {note.suggestedTags && note.suggestedTags.length > 0 && (
+                <div className="mt-3" data-testid="ocr-suggested-tags">
+                  <p className="mb-1.5 text-xs font-medium text-ink-soft">Suggested tags from handwriting</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {note.suggestedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center overflow-hidden rounded-full border border-accent/40 bg-accent-soft/50 text-xs font-medium text-accent-dark"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void acceptSuggestedTag(tag)}
+                          className="min-h-8 px-2.5 py-1 hover:bg-accent-soft"
+                          aria-label={`Add suggested tag ${tag}`}
+                          data-testid={`accept-suggested-tag-${tag}`}
+                        >
+                          + {tag}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void dismissSuggestedTag(tag)}
+                          className="min-h-8 border-l border-accent/25 px-2 py-1 hover:bg-accent-soft"
+                          aria-label={`Dismiss suggested tag ${tag}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-3">
+                <label htmlFor="viewer-ocr-text" className="mb-1 block text-xs font-medium text-ink-soft">
+                  Extracted text <span className="font-normal text-ink-faint">(searchable in Library; edit to fix misreads)</span>
+                </label>
+                <textarea
+                  id="viewer-ocr-text"
+                  value={ocrDraft}
+                  onChange={(e) => setOcrDraft(e.target.value)}
+                  rows={5}
+                  placeholder="Run handwriting scan to extract searchable text from this sketchnote."
+                  className="tap w-full resize-y rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                  data-testid="viewer-ocr-text"
+                />
+              </div>
+            </section>
           </aside>
         )}
       </div>

@@ -12,11 +12,11 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 
 - **Add scans:** upload scanned PDFs and page photos (PNG, JPG, WebP), several at a time, by drag-and-drop or the file picker. Each sketchnote gets a crisp first-page thumbnail.
 - **Details:** title (taken from the file name), date (today by default), source (book, talk, podcast, meeting), tags, and a short note.
-- **Find things:** gallery or list view, live search across title, source, tags, and notes, tag filter pills with counts, and sorting (newest first, oldest first, title A–Z).
+- **Find things:** gallery or list view, live search across title, source, tags, notes, and extracted handwriting (OCR), tag filter pills with counts, and sorting (newest first, oldest first, title A–Z).
 - **Edit and delete:** edit details from the library or beside the viewer; delete asks for confirmation first.
 - **Viewer:** Previous / Next, "Page X of Y", arrow keys, swipe and edge taps on touch screens, zoom (+, −, 100%, Fit width, Fit page), and a **Paper boost** toggle that brightens dull scans without changing the file.
 - **Backup:** export the whole library to one JSON file and import it again (newer copies win, nothing is duplicated).
-- **Offline app:** installable PWA with an offline indicator. Your library, viewer, and Icon Palette open without a connection.
+- **Offline app:** installable PWA with an offline indicator. Your library, viewer, Icon Palette, and printable Cheat-sheets open without a connection.
 
 ### Phase 2: Icon Sniper and Icon Palette
 
@@ -30,13 +30,19 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 - **Reuse:** **Copy PNG** copies the transparent PNG to the clipboard, **Download PNG** saves it, **Source page** jumps back to the page it came from, and you can edit or delete each icon.
 - **Backup:** backups now include your snipped icons. Backups made with Phase 1 still import normally. Deleting a sketchnote also removes the icons snipped from it.
 
+### Phase 3: Printable Cheat-sheets and Handwriting OCR Search
+
+- **Printable icon cheat-sheets (`/cheatsheet`):** open **Cheat-sheets** in the top bar (or tap **Print cheat-sheet** from the Icon Palette). Choose **A4** or **US Letter**, portrait or landscape, 3–6 columns, category grouping, labels, tags, and dashed grid guidelines, filter or pick specific icons, then tap **Print / Save PDF** or **Download PNG** to keep a visual vocabulary beside your sketchbook.
+- **Local handwriting OCR search:** each newly uploaded scan is automatically indexed once on your device using a local same-origin OCR engine (your scans never leave your device, and OCR works offline once loaded). Search the library for words written inside your scans and see a highlighted handwriting snippet on matching cards.
+- **Editable text & auto-tag suggestions:** open any sketchnote's **Details** panel in the viewer to run or re-run OCR, fix any misread words in the extracted text, and accept or dismiss suggested tags with one tap. Existing scans can also be indexed in one tap using **Scan handwriting** in the library.
+
 ## Roadmap
 
 | Phase | What it adds |
 | --- | --- |
 | **Phase 1** | Sketchnote library: upload PDFs and page images, thumbnails, tags, search, sort, viewer with paper-contrast boost, backup, installable offline PWA. |
-| **Phase 2 (this release)** | **Icon Sniper:** snip hand-drawn icons from scanned pages with a rectangle or freehand lasso. The paper is removed smoothly into transparency while pencil and marker shading is kept, the snip is trimmed tightly to the outermost strokes, and a quick eraser removes stray marks. Snips go into a tagged **Icon Palette**, linked back to the source page, with one-tap copy as a transparent PNG. |
-| **Phase 3** | Printable A4 / Letter icon cheat-sheets, and one-click handwriting OCR search with auto-tag suggestions. |
+| **Phase 2** | **Icon Sniper:** snip hand-drawn icons from scanned pages with a rectangle or freehand lasso. The paper is removed smoothly into transparency while pencil and marker shading is kept, the snip is trimmed tightly to the outermost strokes, and a quick eraser removes stray marks. Snips go into a tagged **Icon Palette**, linked back to the source page, with one-tap copy as a transparent PNG. |
+| **Phase 3 (this release)** | Printable A4 / US Letter icon cheat-sheets (print / Save as PDF and PNG download), and local on-device handwriting OCR search with editable extracted text and one-tap automatic tag suggestions. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

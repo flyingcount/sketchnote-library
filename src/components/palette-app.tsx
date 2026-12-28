@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Download, ExternalLink, Pencil, Scissors, Search, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, Pencil, Printer, Scissors, Search, Trash2, X } from "lucide-react";
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog } from "./metadata-form";
@@ -288,9 +288,20 @@ export function PaletteApp() {
               Hand-drawn icons snipped from your sketchnotes, with the paper removed. Copy one as a transparent PNG to reuse it.
             </p>
           </div>
-          <p className="text-sm text-ink-soft" data-testid="palette-count">
-            {all.length} icon{all.length === 1 ? "" : "s"}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-ink-soft" data-testid="palette-count">
+              {all.length} icon{all.length === 1 ? "" : "s"}
+            </p>
+            {all.length > 0 && (
+              <Link
+                href={category ? `/cheatsheet?category=${encodeURIComponent(category)}` : "/cheatsheet"}
+                className="tap inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 text-sm font-medium text-ink hover:bg-paper-deep"
+                data-testid="palette-print-cheatsheet"
+              >
+                <Printer aria-hidden className="h-4 w-4" /> Print cheat-sheet
+              </Link>
+            )}
+          </div>
         </div>
 
         <p role="status" aria-live="polite" className="sr-only-live">

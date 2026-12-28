@@ -66,10 +66,10 @@ Layers:
 - **Icon Palette:** save each `IconSnip` with a label and tags, linked back to its source sketchnote and page. Search and filter by tag, and **copy as a transparent PNG** with one tap.
 - Storage: the `snipped_icons` object store already exists in the Phase 1 database, and deleting a sketchnote removes its snips.
 
-## 5. Phase 3: Cheat-sheets and handwriting search
+## 5. Phase 3: Cheat-sheets and handwriting search (shipped)
 
-- **Printable icon cheat-sheets:** lay out palette icons on A4 or Letter pages to print and keep beside the sketchbook as a visual vocabulary.
-- **Handwriting OCR search:** run OCR once per uploaded scan so handwritten titles and notes are searchable across the library, with automatic tag suggestions.
+- **Printable icon cheat-sheets (`/cheatsheet`):** lay out selected Palette icons on **A4** or **US Letter** pages (portrait or landscape, 3–6 columns, grouped by category or flat, optional labels, tags, and dashed grid guidelines) to print / save as PDF or download as high-resolution PNG pages to keep beside the sketchbook.
+- **Handwriting OCR search:** runs local, same-origin Tesseract WASM OCR (`/ocr/`) once per uploaded scan (and on demand for existing scans or re-scans in the viewer) after paper-friendly contrast preprocessing, so handwritten titles and notes stay private on-device and are searchable across the library (with matched handwriting snippets on cards), with one-tap automatic tag suggestions.
 
 ## 6. Data model
 
@@ -88,6 +88,10 @@ Layers:
 | `fileSize` | number | Bytes |
 | `kind` | `"pdf" \| "image"` | |
 | `createdAt`, `updatedAt` | string | ISO timestamps |
+| `ocrText` | string? | Phase 3: extracted handwriting text (editable) |
+| `ocrStatus` | `"done" \| "error"`? | Phase 3: local OCR status |
+| `ocrUpdatedAt` | string? | Phase 3: ISO timestamp of last OCR run |
+| `suggestedTags` | string[]? | Phase 3: normalised tag suggestions from OCR |
 
 ### IndexedDB (`sketchnote-library`, version 1)
 | Object store | Key | Contents |

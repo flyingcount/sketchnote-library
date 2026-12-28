@@ -54,10 +54,13 @@ describe("service worker", () => {
     expect(existsSync(pub("offline.html"))).toBe(true);
   });
 
-  it("precaches the viewer and the Icon Palette for offline use", () => {
+  it("precaches the viewer, Icon Palette, and Cheat-sheets for offline use", () => {
     expect(sw).toContain('precachePage(cache, "/view")');
     expect(sw).toContain('precachePage(cache, "/palette")');
+    expect(sw).toContain('precachePage(cache, "/cheatsheet")');
     expect(sw).toContain('url.pathname === "/palette"');
+    expect(sw).toContain('url.pathname === "/cheatsheet"');
+    expect(sw).toContain('path.startsWith("/ocr/")');
   });
 
   it("only handles GET requests and skips API paths", () => {

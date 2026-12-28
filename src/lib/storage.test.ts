@@ -157,4 +157,41 @@ describe("backup export and import", () => {
     expect(() => parseBackup({ format: "sketchnote-library-backup", sketchnotes: [{ sketchnote: {} }] })).not.toThrow();
     expect(parseBackup({ format: "sketchnote-library-backup", sketchnotes: [{ sketchnote: {} }] })).toEqual([]);
   });
+
+  it("persists Phase 3 OCR fields, prunes accepted suggestedTags, and round-trips through backup", async () => {
+    const note = await store.add({
+      file: new Blob(["img"], { type: "image/png" }),
+      thumbnail: null,
+      fileName: "talk.png",
+      mimeType: "image/png",
+      pageCount: 1,
+      tags: ["talk"],
+    });
+
+    const withOcr = await store.update(note.id, {
+      ocrText: "Systems thinking and feedback loops",
+      ocrStatus: "done",
+      ocrUpdatedAt: "2026-12-28T12:00:00.000Z",
+      suggestedTags: ["systems", "feedback", "talk"],
+    });
+    expect(withOcr.ocrText).toBe("Systems thinking and feedback loops");
+    expect(withOcr.ocrStatus).toBe("done");
+    // "talk" is already in tags so it is excluded from suggestedTags
+    expect(withOcr.suggestedTags).toEqual(["systems", "feedback"]);
+
+    // Accepting "systems" into tags automatically removes it from suggestedTags
+    const accepted = await store.update(note.id, { tags: ["talk", "systems"] });
+    expect(accepted.tags).toEqual(["talk", "systems"]);
+    expect(accepted.suggestedTags).toEqual(["feedback"]);
+
+    // Backup round-trip into a fresh DB preserves OCR fields
+    const backup = await store.exportBackup();
+    const other = new IndexedDbSketchnoteStore(new IDBFactory(), `skl-ocr-test-${Math.random()}`);
+    const imported = await other.importBackup(backup);
+    expect(imported).toEqual({ added: 1, updated: 0, skipped: 0 });
+    const restored = await other.get(note.id);
+    expect(restored?.ocrText).toBe("Systems thinking and feedback loops");
+    expect(restored?.ocrStatus).toBe("done");
+    expect(restored?.suggestedTags).toEqual(["feedback"]);
+  });
 });

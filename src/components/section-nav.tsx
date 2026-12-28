@@ -1,19 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { NotebookPen, Shapes } from "lucide-react";
+import { NotebookPen, Printer, Shapes } from "lucide-react";
 
-/** Top navigation between the Library and the Icon Palette. */
-export function SectionNav({ current }: { current: "library" | "palette" }) {
+/** Top navigation between Library, Icon Palette, and Printable Cheat-sheets. */
+export function SectionNav({ current }: { current: "library" | "palette" | "cheatsheet" }) {
   const item = (active: boolean) =>
-    `tap flex items-center gap-1.5 rounded-xl px-3 text-sm font-medium ${active ? "bg-[#f7f2e7] text-header" : "text-[#f7f2e7] hover:bg-header-soft"}`;
+    `tap flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 text-sm font-medium whitespace-nowrap ${
+      active ? "bg-[#f7f2e7] text-header" : "text-[#f7f2e7] hover:bg-header-soft"
+    }`;
   return (
-    <nav aria-label="Sections" className="flex items-center gap-1 rounded-2xl bg-header-soft/60 p-1">
+    <nav aria-label="Sections" className="flex flex-wrap items-center gap-1 rounded-2xl bg-header-soft/60 p-1">
       <Link href="/" className={item(current === "library")} aria-current={current === "library" ? "page" : undefined} data-testid="nav-library">
-        <NotebookPen aria-hidden className="h-4 w-4" /> Library
+        <NotebookPen aria-hidden className="h-4 w-4 shrink-0" />
+        <span>Library</span>
       </Link>
       <Link href="/palette" className={item(current === "palette")} aria-current={current === "palette" ? "page" : undefined} data-testid="nav-palette">
-        <Shapes aria-hidden className="h-4 w-4" /> <span>Icon Palette</span>
+        <Shapes aria-hidden className="h-4 w-4 shrink-0" />
+        <span>Palette</span>
+      </Link>
+      <Link href="/cheatsheet" className={item(current === "cheatsheet")} aria-current={current === "cheatsheet" ? "page" : undefined} data-testid="nav-cheatsheet">
+        <Printer aria-hidden className="h-4 w-4 shrink-0" />
+        <span>Cheat-sheets</span>
       </Link>
     </nav>
   );
