@@ -47,12 +47,20 @@ export interface SnippedIcon {
   sketchnoteId: string;
   /** 1-based page the icon was snipped from. */
   page: number;
+  /** Icon name shown in the Palette. */
   label: string;
+  /** One of the Palette categories, e.g. "People" or "Other". */
+  category: string;
   tags: string[];
   width: number;
   height: number;
+  /** Transparent PNG of the icon. */
+  blob: Blob;
   createdAt: string;
   updatedAt: string;
 }
+
+/** Fields of an IconSnip the user can edit in the Palette. */
+export type SnippedIconPatch = Partial<Pick<SnippedIcon, "label" | "category" | "tags">>;
 
 export const ACCEPTED_MIME_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"] as const;

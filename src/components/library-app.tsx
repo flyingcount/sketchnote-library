@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { AppHeader } from "./app-header";
+import { SectionNav } from "./section-nav";
 import { ConfirmDialog, MetadataDialog } from "./metadata-form";
 import {
   SORT_OPTIONS,
@@ -281,6 +282,7 @@ export function LibraryApp() {
       }}
     >
       <AppHeader>
+        <SectionNav current="library" />
         <div className="relative">
           <button
             type="button"

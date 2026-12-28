@@ -10,6 +10,9 @@ import {
   ChevronRight,
   Contrast,
   Download,
+  Lasso,
+  Scissors,
+  SquareDashed,
   Info,
   Maximize,
   MoveHorizontal,
@@ -33,6 +36,19 @@ import {
   type ZoomMode,
 } from "@/lib/viewer";
 import type { Sketchnote } from "@/lib/types";
+import { SnipDialog } from "./snip-dialog";
+import { captureSnip } from "@/lib/snip-capture";
+import {
+  boundsOfPoints,
+  isUsableRect,
+  parsePageParam,
+  rectFromPoints,
+  type Point,
+  type Rect,
+  type SnipShape,
+} from "@/lib/snip-geometry";
+import { defaultIconName } from "@/lib/palette";
+import type { PixelBuffer } from "@/lib/snip-cleanup";
 
 const BOOST_KEY = "sketchnote-library:paper-boost";
 
@@ -57,6 +73,7 @@ export function ViewerApp() {
   const params = useSearchParams();
   const router = useRouter();
   const id = params.get("id") ?? "";
+  const requestedPage = parsePageParam(params.get("page"));
 
   const [note, setNote] = useState<Sketchnote | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "missing" | "error">("loading");
@@ -73,9 +90,20 @@ export function ViewerApp() {
   const [draft, setDraft] = useState<MetadataValues | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [snipMode, setSnipMode] = useState(false);
+  const [snipShape, setSnipShape] = useState<SnipShape>("rectangle");
+  const [selection, setSelection] = useState<Rect | null>(null);
+  const [lassoPoints, setLassoPoints] = useState<Point[]>([]);
+  const [snipBusy, setSnipBusy] = useState(false);
+  const [snipError, setSnipError] = useState<string | null>(null);
+  const [pendingSnip, setPendingSnip] = useState<PixelBuffer | null>(null);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const snipDrag = useRef<{ pointerId: number; start: Point; points: Point[] } | null>(null);
+  const appliedRequestedPage = useRef(false);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ x: number; y: number; t: number; moved: boolean } | null>(null);
 
@@ -121,6 +149,11 @@ export function ViewerApp() {
           setSource({ kind: "image", pageCount: 1, imageUrl: objectUrl, imageSize: size });
           setPageSize(size);
         }
+        if (requestedPage && !appliedRequestedPage.current) {
+          appliedRequestedPage.current = true;
+          const count = found.kind === "pdf" && doc ? doc.numPages : 1;
+          setPage(clampPage(requestedPage, count));
+        }
         setStatus("ready");
         store.list().then((all) => active && setSuggestions(tagCounts(all).map((t) => t.tag))).catch(() => undefined);
       } catch (err) {
@@ -141,7 +174,7 @@ export function ViewerApp() {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       if (doc) void doc.loadingTask.destroy();
     };
-  }, [id]);
+  }, [id, requestedPage]);
 
   // Track the available viewing area.
   useLayoutEffect(() => {
@@ -270,12 +303,14 @@ export function ViewerApp() {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (snipMode) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 1) gesture.current = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false };
     else if (gesture.current) gesture.current.moved = true; // pinch or multi-touch: don't treat as swipe
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
+    if (snipMode) return;
     const start = pointers.current.get(e.pointerId);
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
@@ -297,6 +332,99 @@ export function ViewerApp() {
       const zone = tapZone(e.clientX - rect.left, rect.width);
       if (zone) goTo(zone === "next" ? page + 1 : page - 1);
     }
+  };
+
+  const pagePoint = (e: React.PointerEvent): Point | null => {
+    const el = pageRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return {
+      x: Math.min(rect.width, Math.max(0, e.clientX - rect.left)),
+      y: Math.min(rect.height, Math.max(0, e.clientY - rect.top)),
+    };
+  };
+
+  const onSnipPointerDown = (e: React.PointerEvent) => {
+    if (!snipMode || snipBusy || pendingSnip) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const point = pagePoint(e);
+    if (!point) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    snipDrag.current = { pointerId: e.pointerId, start: point, points: [point] };
+    setSnipError(null);
+    setSavedMessage(null);
+    if (snipShape === "rectangle") setSelection(null);
+    else setLassoPoints([point]);
+  };
+
+  const onSnipPointerMove = (e: React.PointerEvent) => {
+    const drag = snipDrag.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const point = pagePoint(e);
+    if (!point) return;
+    e.preventDefault();
+    if (snipShape === "rectangle") {
+      const el = pageRef.current;
+      if (!el) return;
+      setSelection(rectFromPoints(drag.start, point, { width: el.clientWidth, height: el.clientHeight }));
+    } else {
+      const last = drag.points[drag.points.length - 1];
+      if (Math.hypot(point.x - last.x, point.y - last.y) >= 2) drag.points.push(point);
+      setLassoPoints([...drag.points]);
+    }
+  };
+
+  const onSnipPointerUp = async (e: React.PointerEvent) => {
+    const drag = snipDrag.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    snipDrag.current = null;
+    const el = pageRef.current;
+    const point = pagePoint(e);
+    if (!el || !source) return;
+    const displayed = { width: el.clientWidth, height: el.clientHeight };
+    let rect: Rect;
+    let lasso: Point[] | null = null;
+    if (snipShape === "rectangle") {
+      rect = rectFromPoints(drag.start, point ?? drag.start, displayed);
+    } else {
+      if (point) drag.points.push(point);
+      lasso = drag.points;
+      rect = boundsOfPoints(lasso, displayed);
+      setLassoPoints(lasso);
+    }
+    if (!isUsableRect(rect) || (lasso && lasso.length < 3)) {
+      setSelection(null);
+      setLassoPoints([]);
+      setSnipError("Drag a larger area around the icon you want to snip.");
+      return;
+    }
+    setSelection(rect);
+    setSnipBusy(true);
+    try {
+      const captured = await captureSnip(
+        { kind: source.kind, doc: source.doc, imageUrl: source.imageUrl },
+        page,
+        rect,
+        displayed,
+        scale,
+        lasso,
+      );
+      setPendingSnip(captured.buffer);
+    } catch (err) {
+      setSnipError(err instanceof Error ? err.message : "Could not snip this area.");
+    } finally {
+      setSnipBusy(false);
+    }
+  };
+
+  const exitSnipMode = () => {
+    setSnipMode(false);
+    setSelection(null);
+    setLassoPoints([]);
+    setSnipError(null);
+    snipDrag.current = null;
   };
 
   const toolButton =
@@ -342,6 +470,17 @@ export function ViewerApp() {
           <OfflineIndicator />
           <button
             type="button"
+            className={`${toolButton} ${snipMode ? "bg-accent hover:bg-accent-dark" : ""}`}
+            aria-pressed={snipMode}
+            onClick={() => (snipMode ? exitSnipMode() : setSnipMode(true))}
+            data-testid="snip-toggle"
+            title="Snip a hand-drawn icon from this page"
+          >
+            <Scissors aria-hidden className="h-5 w-5" />
+            <span className="hidden sm:inline">Snip icon</span>
+          </button>
+          <button
+            type="button"
             className={`${toolButton} ${boost ? "bg-accent hover:bg-accent-dark" : ""}`}
             aria-pressed={boost}
             onClick={toggleBoost}
@@ -372,7 +511,7 @@ export function ViewerApp() {
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             ref={scrollRef}
-            className="min-h-0 flex-1 overflow-auto bg-[#e6dcc8] touch-pan-x touch-pan-y"
+            className={`min-h-0 flex-1 overflow-auto bg-[#e6dcc8] ${snipMode ? "touch-none" : "touch-pan-x touch-pan-y"}`}
             onPointerDown={onPointerDown}
             onPointerUp={onPointerUp}
             onPointerCancel={(e) => {
@@ -385,6 +524,18 @@ export function ViewerApp() {
               <p className="p-8 text-center text-ink-soft">Opening sketchnote…</p>
             ) : (
               <div className="flex min-h-full min-w-full items-center justify-center p-4" style={{ width: "max-content" }}>
+                <div
+                  ref={pageRef}
+                  className={`relative ${snipMode ? "cursor-crosshair touch-none" : ""}`}
+                  style={{ width: displayWidth, height: displayHeight }}
+                  onPointerDown={onSnipPointerDown}
+                  onPointerMove={onSnipPointerMove}
+                  onPointerUp={(e) => void onSnipPointerUp(e)}
+                  onPointerCancel={() => {
+                    snipDrag.current = null;
+                  }}
+                  data-testid="page-surface"
+                >
                 {source?.kind === "pdf" ? (
                   <canvas
                     ref={canvasRef}
@@ -404,9 +555,80 @@ export function ViewerApp() {
                     data-testid="image-page"
                   />
                 ) : null}
+                {snipMode && selection && snipShape === "rectangle" && (
+                  <div
+                    className="pointer-events-none absolute border-2 border-dashed border-accent bg-accent/10"
+                    style={{ left: selection.x, top: selection.y, width: selection.width, height: selection.height }}
+                    data-testid="snip-selection"
+                  />
+                )}
+                {snipMode && snipShape === "lasso" && lassoPoints.length > 1 && (
+                  <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden data-testid="snip-lasso">
+                    <polygon
+                      points={lassoPoints.map((pt) => `${pt.x},${pt.y}`).join(" ")}
+                      fill="rgba(180, 84, 42, 0.12)"
+                      stroke="#b4542a"
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                    />
+                  </svg>
+                )}
+                </div>
               </div>
             )}
           </div>
+
+          {snipMode && (
+            <div
+              className="z-20 flex flex-wrap items-center justify-center gap-2 border-t border-line bg-accent-soft px-3 py-2 text-sm text-ink"
+              data-testid="snip-bar"
+            >
+              <span className="font-medium">Snip mode:</span>
+              <span className="text-ink-soft">drag around an icon on the page.</span>
+              <div className="flex gap-1" role="group" aria-label="Snip shape">
+                <button
+                  type="button"
+                  aria-pressed={snipShape === "rectangle"}
+                  onClick={() => {
+                    setSnipShape("rectangle");
+                    setLassoPoints([]);
+                    setSelection(null);
+                  }}
+                  className={`tap flex items-center gap-1 rounded-xl px-3 ${snipShape === "rectangle" ? "bg-accent text-white" : "bg-card hover:bg-paper-deep"}`}
+                  data-testid="snip-rectangle"
+                >
+                  <SquareDashed aria-hidden className="h-4 w-4" /> Rectangle
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={snipShape === "lasso"}
+                  onClick={() => {
+                    setSnipShape("lasso");
+                    setSelection(null);
+                    setLassoPoints([]);
+                  }}
+                  className={`tap flex items-center gap-1 rounded-xl px-3 ${snipShape === "lasso" ? "bg-accent text-white" : "bg-card hover:bg-paper-deep"}`}
+                  data-testid="snip-lasso-mode"
+                >
+                  <Lasso aria-hidden className="h-4 w-4" /> Lasso
+                </button>
+              </div>
+              <button type="button" className="tap rounded-xl bg-card px-3 hover:bg-paper-deep" onClick={exitSnipMode} data-testid="snip-done">
+                Done
+              </button>
+              <span role="status" className="text-ink-soft">
+                {snipBusy ? "Preparing snip…" : snipError ?? savedMessage ?? ""}
+                {savedMessage && (
+                  <>
+                    {" "}
+                    <a href="/palette" className="font-semibold text-accent-dark underline">
+                      Open Icon Palette
+                    </a>
+                  </>
+                )}
+              </span>
+            </div>
+          )}
 
           <div className="z-20 flex flex-wrap items-center justify-center gap-1 border-t border-line bg-card px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:gap-2">
             <button
@@ -512,6 +734,26 @@ export function ViewerApp() {
           </aside>
         )}
       </div>
+      {pendingSnip && note && (
+        <SnipDialog
+          snip={pendingSnip}
+          sketchnoteId={note.id}
+          page={page}
+          defaultName={defaultIconName(note.title, page, pageCount)}
+          tagSuggestions={suggestions}
+          onClose={() => {
+            setPendingSnip(null);
+            setSelection(null);
+            setLassoPoints([]);
+          }}
+          onSaved={(label) => {
+            setPendingSnip(null);
+            setSelection(null);
+            setLassoPoints([]);
+            setSavedMessage(`Saved “${label}” to the Icon Palette.`);
+          }}
+        />
+      )}
     </div>
   );
 }
