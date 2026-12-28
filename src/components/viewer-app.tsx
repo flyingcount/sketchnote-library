@@ -236,14 +236,22 @@ export function ViewerApp() {
           }
           if (!ocrDirty) {
             applyOcrDraft(found.ocrText ?? "");
-            setNote(found);
+            setNote((current) =>
+              current
+                ? {
+                    ...current,
+                    ocrText: found.ocrText,
+                    ocrStatus: found.ocrStatus,
+                    ocrUpdatedAt: found.ocrUpdatedAt,
+                  }
+                : found,
+            );
             if (baselineRef.current) {
               baselineRef.current = {
                 ...baselineRef.current,
                 ocrText: found.ocrText,
                 ocrStatus: found.ocrStatus,
                 ocrUpdatedAt: found.ocrUpdatedAt,
-                suggestedTags: found.suggestedTags,
               };
             }
           }
@@ -366,22 +374,24 @@ export function ViewerApp() {
 
   const saveDetails = async () => {
     if (!note || !draft) return;
+    const draftAtClick = draftRef.current ?? draft;
+    const ocrAtClick = ocrDraftRef.current;
+    const baselineAtClick = baselineRef.current ?? note;
     setSaveState("saving");
     setSaveError(null);
     try {
       const latest = await getStore().get(note.id);
       if (!latest) throw new Error("This sketchnote is no longer in the library.");
-      const baseline = baselineRef.current ?? note;
-      if (metadataDiffers(baseline, latest)) {
+      if (metadataDiffers(baselineAtClick, latest)) {
         throw new Error(STALE_EDIT_MESSAGE);
       }
-      const ocrEdited = ocrDraft !== (baseline.ocrText ?? "");
-      if (ocrEdited && (latest.ocrText ?? "") !== (baseline.ocrText ?? "")) {
+      const ocrEdited = ocrAtClick !== (baselineAtClick.ocrText ?? "");
+      if (ocrEdited && (latest.ocrText ?? "") !== (baselineAtClick.ocrText ?? "")) {
         throw new Error(STALE_EDIT_MESSAGE);
       }
       const updated = await getStore().update(
         note.id,
-        ocrEdited ? { ...draft, ocrText: ocrDraft } : { ...draft },
+        ocrEdited ? { ...draftAtClick, ocrText: ocrAtClick } : { ...draftAtClick },
       );
       emitLibraryChange("metadata");
       rememberBaseline(updated);
@@ -441,9 +451,10 @@ export function ViewerApp() {
 
   const acceptSuggestedTag = async (tag: string) => {
     if (!note || !draft) return;
-    const nextTags = normalizeTags([...draft.tags, tag]);
+    const draftAtClick = draftRef.current ?? draft;
+    const nextTags = normalizeTags([...draftAtClick.tags, tag]);
     const nextSuggested = (note.suggestedTags ?? []).filter((t) => t !== tag);
-    applyDraft({ ...draft, tags: nextTags });
+    applyDraft({ ...draftAtClick, tags: nextTags });
     try {
       const latest = await getStore().get(note.id);
       if (latest && baselineRef.current && metadataDiffers(baselineRef.current, latest)) {
@@ -451,9 +462,20 @@ export function ViewerApp() {
       }
       const updated = await getStore().update(note.id, { tags: nextTags, suggestedTags: nextSuggested });
       emitLibraryChange("metadata");
-      rememberBaseline(updated);
-      setNote(updated);
-      applyDraft(valuesFrom(updated));
+      if (baselineRef.current) {
+        baselineRef.current = {
+          ...baselineRef.current,
+          tags: updated.tags,
+          suggestedTags: updated.suggestedTags,
+          updatedAt: updated.updatedAt,
+        };
+      }
+      setNote((current) =>
+        current
+          ? { ...current, tags: updated.tags, suggestedTags: updated.suggestedTags, updatedAt: updated.updatedAt }
+          : updated,
+      );
+      applyDraft({ ...(draftRef.current ?? draftAtClick), tags: updated.tags });
     } catch {
       // Keep draft updated so user can still save.
     }
