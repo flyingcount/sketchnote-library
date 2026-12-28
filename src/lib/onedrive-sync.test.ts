@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { IndexedDbSketchnoteStore } from "./storage";
-import { formatSyncSummary, syncWithOneDrive, type OneDriveSyncManifest } from "./onedrive-sync";
-import { recordLocalDeletion, type StorageLike } from "./onedrive-tombstones";
+import { formatSyncSummary, parseSyncManifest, syncWithOneDrive, type OneDriveSyncManifest } from "./onedrive-sync";
+import { mergeTombstones, recordLocalDeletion, type StorageLike } from "./onedrive-tombstones";
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a]);
@@ -295,5 +295,120 @@ describe("onedrive-sync", () => {
     expect(delB.deletedLocal).toBeGreaterThanOrEqual(1);
     expect(await storeB.get(noteA.id)).toBeNull();
     expect(await storeB.getIcon(iconA.id)).toBeNull();
+  });
+
+  it("parses v1 manifests without notebooks and merges notebook tombstones", () => {
+    const v1 = parseSyncManifest({
+      version: 1,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      sketchnotes: {},
+      icons: {},
+      tombstones: { sketchnotes: { n1: "2026-01-01T00:00:00.000Z" }, icons: {} },
+      inboxItems: {},
+    });
+    expect(v1.notebooks).toEqual({});
+    expect(v1.tombstones.notebooks).toEqual({});
+    expect(v1.tombstones.sketchnotes.n1).toBe("2026-01-01T00:00:00.000Z");
+
+    const withNotebooks = parseSyncManifest({
+      version: 1,
+      updatedAt: "2026-12-28T00:00:00.000Z",
+      sketchnotes: {},
+      icons: {},
+      tombstones: { sketchnotes: {}, icons: {}, notebooks: { nb1: "2026-12-02T00:00:00.000Z" } },
+      inboxItems: {},
+      notebooks: {
+        nb1: {
+          id: "nb1",
+          name: "Meetings",
+          order: 1,
+          createdAt: "2026-12-01T00:00:00.000Z",
+          updatedAt: "2026-12-01T00:00:00.000Z",
+        },
+      },
+      futureField: { keep: true },
+    });
+    expect(withNotebooks.notebooks?.nb1.name).toBe("Meetings");
+    expect(withNotebooks.tombstones.notebooks?.nb1).toBe("2026-12-02T00:00:00.000Z");
+    expect((withNotebooks as unknown as { futureField?: { keep: boolean } }).futureField).toEqual({ keep: true });
+
+    const merged = mergeTombstones(
+      { sketchnotes: {}, icons: {}, notebooks: { nb1: "2026-12-01T00:00:00.000Z" } },
+      { sketchnotes: {}, icons: {}, notebooks: { nb1: "2026-12-03T00:00:00.000Z", nb2: "2026-12-04T00:00:00.000Z" } },
+    );
+    expect(merged.notebooks).toEqual({ nb1: "2026-12-03T00:00:00.000Z", nb2: "2026-12-04T00:00:00.000Z" });
+    const mergedV1 = mergeTombstones({ sketchnotes: {}, icons: {} }, { sketchnotes: { a: "t" }, icons: {} });
+    expect(mergedV1.notebooks).toEqual({});
+  });
+
+  it("syncs notebooks, sketchnote notebookIds, and notebook deletions across devices", async () => {
+    const drive = createFakeOneDrive();
+    const storeA = new IndexedDbSketchnoteStore(indexedDB, `sync-nb-a-${Math.random()}`);
+    const storageA = memoryStorage();
+    const storeB = new IndexedDbSketchnoteStore(indexedDB, `sync-nb-b-${Math.random()}`);
+    const storageB = memoryStorage();
+
+    const noteA = await storeA.add({
+      file: new Blob([PNG_BYTES], { type: "image/png" }),
+      thumbnail: null,
+      fileName: "meeting.png",
+      mimeType: "image/png",
+      pageCount: 1,
+      title: "Weekly meeting",
+    });
+    await storeA.putNotebook({
+      id: "nb-meetings",
+      name: "Meetings",
+      order: 1,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T10:00:00.000Z",
+    });
+    await storeA.update(noteA.id, { notebookId: "nb-meetings" });
+
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeA,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageA,
+    });
+
+    const pull = await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeB,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageB,
+    });
+    expect(pull.notebooksPulled).toBe(1);
+    expect((await storeB.getNotebook("nb-meetings"))?.name).toBe("Meetings");
+    expect((await storeB.get(noteA.id))?.notebookId).toBe("nb-meetings");
+
+    await new Promise((r) => setTimeout(r, 15));
+    await storeA.deleteNotebook("nb-meetings");
+    recordLocalDeletion("notebook", "nb-meetings", new Date().toISOString(), storageA);
+    const deleted = await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeA,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageA,
+    });
+    expect(deleted.deletedRemote).toBeGreaterThanOrEqual(1);
+
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeB,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageB,
+    });
+    expect(await storeB.getNotebook("nb-meetings")).toBeNull();
+    expect(await storeB.get(noteA.id)).not.toBeNull();
+    expect((await storeB.get(noteA.id))?.notebookId).toBeUndefined();
   });
 });

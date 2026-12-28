@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookMarked,
   Camera,
   Download,
   FileText,
@@ -20,6 +21,12 @@ import {
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog, MetadataDialog } from "./metadata-form";
+import {
+  ManageNotebookDialog,
+  MoveToNotebookDialog,
+  NotebookEditorDialog,
+  NotebookShelf,
+} from "./notebook-shelf";
 import { ScanDialog } from "./scan-dialog";
 import { useAutoSyncContext } from "./auto-sync-provider";
 import { consumeOAuthCallback, writeOneDriveSession } from "@/lib/onedrive-auth";
@@ -38,9 +45,9 @@ import { suggestTagsFromOcr } from "@/lib/ocr";
 import { runOcrOnBlob } from "@/lib/ocr-client";
 import { ACCEPT_ATTRIBUTE, MAX_BACKUP_BYTES, validateUpload } from "@/lib/files";
 import { prepareUpload } from "@/lib/pdf";
-import { backupFileName, getStore } from "@/lib/storage";
+import { backupFileName, getStore, newId } from "@/lib/storage";
 import { metadataDiffers, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
-import type { Sketchnote, SketchnotePatch, SortOrder } from "@/lib/types";
+import type { Notebook, NotebookFilter, Sketchnote, SketchnotePatch, SortOrder } from "@/lib/types";
 
 type ViewMode = "grid" | "list";
 const VIEW_KEY = "sketchnote-library:view";
@@ -125,9 +132,11 @@ function TagList({ tags, onTag }: { tags: string[]; onTag?: (tag: string) => voi
 
 export function LibraryApp() {
   const [notes, setNotes] = useState<Sketchnote[] | null>(null);
+  const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [notebookFilter, setNotebookFilter] = useState<NotebookFilter>("all");
   const [sort, setSort] = useState<SortOrder>("newest");
   const [view, setView] = useState<ViewMode>("grid");
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
@@ -136,6 +145,11 @@ export function LibraryApp() {
   const [dragging, setDragging] = useState(false);
   const [editing, setEditing] = useState<Sketchnote | null>(null);
   const [deleting, setDeleting] = useState<Sketchnote | null>(null);
+  const [moving, setMoving] = useState<Sketchnote | null>(null);
+  const [creatingNotebook, setCreatingNotebook] = useState(false);
+  const [renamingNotebook, setRenamingNotebook] = useState<Notebook | null>(null);
+  const [managingNotebook, setManagingNotebook] = useState<Notebook | null>(null);
+  const [deletingNotebook, setDeletingNotebook] = useState<Notebook | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -145,7 +159,10 @@ export function LibraryApp() {
 
   const reload = useCallback(async () => {
     try {
-      setNotes(await getStore().list());
+      const store = getStore();
+      const [listed, listedNotebooks] = await Promise.all([store.list(), store.listNotebooks()]);
+      setNotes(listed);
+      setNotebooks(listedNotebooks);
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not open the library on this device.");
@@ -206,8 +223,8 @@ export function LibraryApp() {
   const all = useMemo(() => notes ?? [], [notes]);
   const tags = useMemo(() => tagCounts(all), [all]);
   const visible = useMemo(
-    () => filterAndSort(all, { search, tags: selectedTags, sort }),
-    [all, search, selectedTags, sort],
+    () => filterAndSort(all, { search, tags: selectedTags, sort, notebook: notebookFilter }, notebooks),
+    [all, search, selectedTags, sort, notebookFilter, notebooks],
   );
   const unscanned = useMemo(() => all.filter((n) => !n.ocrUpdatedAt), [all]);
 
@@ -366,6 +383,7 @@ export function LibraryApp() {
       setMessages([
         `Backup imported: ${result.added} added, ${result.updated} updated, ${result.skipped} already up to date or skipped.`,
       ]);
+      setNotebookFilter("all");
     } catch (err) {
       setMessages([err instanceof Error ? err.message : "Could not import that backup."]);
     }
@@ -388,7 +406,50 @@ export function LibraryApp() {
     setMessages([`Deleted “${note.title}”.`]);
   };
 
-  const filtersActive = search.trim() !== "" || selectedTags.length > 0;
+  const createNotebook = async (values: { name: string; color: string }) => {
+    const name = values.name.trim();
+    if (!name) throw new Error("Please enter a notebook name.");
+    const now = new Date().toISOString();
+    const order = notebooks.reduce((max, notebook) => Math.max(max, notebook.order), 0) + 1;
+    await getStore().putNotebook({
+      id: newId(),
+      name,
+      color: values.color,
+      order,
+      createdAt: now,
+      updatedAt: now,
+    });
+    emitLibraryChange("notebook");
+    await reload();
+    setMessages([`Created notebook “${name}”.`]);
+  };
+
+  const renameNotebook = async (notebook: Notebook, values: { name: string; color: string }) => {
+    const name = values.name.trim();
+    if (!name) throw new Error("Please enter a notebook name.");
+    await getStore().updateNotebook(notebook.id, { name, color: values.color });
+    emitLibraryChange("notebook");
+    await reload();
+    setMessages([`Renamed notebook to “${name}”.`]);
+  };
+
+  const moveNote = async (note: Sketchnote, notebookId: string | null) => {
+    await getStore().update(note.id, { notebookId });
+    emitLibraryChange("metadata");
+    await reload();
+    const notebook = notebookId ? notebooks.find((item) => item.id === notebookId) : null;
+    setMessages([notebook ? `Moved “${note.title}” to ${notebook.name}.` : `Moved “${note.title}” to Unfiled.`]);
+  };
+
+  const confirmDeleteNotebook = async (notebook: Notebook) => {
+    await getStore().deleteNotebook(notebook.id);
+    emitLibraryChange("notebook");
+    if (notebookFilter === notebook.id) setNotebookFilter("unfiled");
+    await reload();
+    setMessages([`Deleted notebook “${notebook.name}”. Its sketchnotes are now Unfiled.`]);
+  };
+
+  const filtersActive = search.trim() !== "" || selectedTags.length > 0 || notebookFilter !== "all";
 
   return (
     <div
@@ -546,6 +607,19 @@ export function LibraryApp() {
           )}
         </div>
 
+        {notes !== null && (
+          <div className="mt-2">
+            <NotebookShelf
+              notes={all}
+              notebooks={notebooks}
+              filter={notebookFilter}
+              onFilter={setNotebookFilter}
+              onCreate={() => setCreatingNotebook(true)}
+              onManage={setManagingNotebook}
+            />
+          </div>
+        )}
+
         {notes !== null && all.length > 0 && (
           <section aria-label="Search and filters" className="mt-2 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -633,6 +707,7 @@ export function LibraryApp() {
                     onClick={() => {
                       setSearch("");
                       setSelectedTags([]);
+                      setNotebookFilter("all");
                     }}
                   >
                     Clear filters
@@ -643,7 +718,7 @@ export function LibraryApp() {
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-ink-faint" data-testid="result-count">
-                {visible.length === all.length
+                {visible.length === all.length && notebookFilter === "all"
                   ? `${all.length} sketchnote${all.length === 1 ? "" : "s"}`
                   : `${visible.length} of ${all.length} sketchnotes`}
               </p>
@@ -692,7 +767,7 @@ export function LibraryApp() {
             </div>
           </section>
         ) : visible.length === 0 ? (
-          <p className="mt-10 text-center text-ink-soft">No sketchnotes match your search or tags.</p>
+          <p className="mt-10 text-center text-ink-soft">No sketchnotes match your search, tags, or notebook.</p>
         ) : view === "grid" ? (
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5" data-testid="gallery">
             {visible.map((note) => (
@@ -722,6 +797,14 @@ export function LibraryApp() {
                   })()}
                   <TagList tags={note.tags} onTag={toggleTag} />
                   <div className="mt-auto flex justify-end gap-1 pt-1">
+                    <button
+                      type="button"
+                      className="tap flex items-center justify-center rounded-lg text-ink-soft hover:bg-paper-deep"
+                      aria-label={`Move ${note.title} to a notebook`}
+                      onClick={() => setMoving(note)}
+                    >
+                      <BookMarked aria-hidden className="h-4 w-4" />
+                    </button>
                     <button
                       type="button"
                       className="tap flex items-center justify-center rounded-lg text-ink-soft hover:bg-paper-deep"
@@ -773,6 +856,14 @@ export function LibraryApp() {
                   <button
                     type="button"
                     className="tap flex items-center justify-center rounded-lg text-ink-soft hover:bg-paper-deep"
+                    aria-label={`Move ${note.title} to a notebook`}
+                    onClick={() => setMoving(note)}
+                  >
+                    <BookMarked aria-hidden className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="tap flex items-center justify-center rounded-lg text-ink-soft hover:bg-paper-deep"
                     aria-label={`Edit details for ${note.title}`}
                     onClick={() => setEditing(note)}
                   >
@@ -797,8 +888,58 @@ export function LibraryApp() {
         <MetadataDialog
           note={editing}
           suggestions={[...(editing.suggestedTags ?? []), ...tags.map((t) => t.tag)]}
+          notebooks={notebooks}
           onSave={(patch) => saveEdit(editing, patch)}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {moving && (
+        <MoveToNotebookDialog
+          note={moving}
+          notebooks={notebooks}
+          onMove={(notebookId) => moveNote(moving, notebookId)}
+          onClose={() => setMoving(null)}
+        />
+      )}
+      {creatingNotebook && (
+        <NotebookEditorDialog
+          title="New notebook"
+          confirmLabel="Create notebook"
+          onSave={createNotebook}
+          onClose={() => setCreatingNotebook(false)}
+        />
+      )}
+      {renamingNotebook && (
+        <NotebookEditorDialog
+          title="Rename notebook"
+          initialName={renamingNotebook.name}
+          initialColor={renamingNotebook.color}
+          confirmLabel="Save name"
+          onSave={(values) => renameNotebook(renamingNotebook, values)}
+          onClose={() => setRenamingNotebook(null)}
+        />
+      )}
+      {managingNotebook && (
+        <ManageNotebookDialog
+          notebook={managingNotebook}
+          notes={all}
+          onRename={() => setRenamingNotebook(managingNotebook)}
+          onSetCover={async (sketchnoteId) => {
+            await getStore().updateNotebook(managingNotebook.id, { coverSketchnoteId: sketchnoteId ?? undefined });
+            emitLibraryChange("notebook");
+            await reload();
+          }}
+          onDelete={() => setDeletingNotebook(managingNotebook)}
+          onClose={() => setManagingNotebook(null)}
+        />
+      )}
+      {deletingNotebook && (
+        <ConfirmDialog
+          title="Delete this notebook?"
+          message={`“${deletingNotebook.name}” will be removed. Its sketchnotes stay in the library and become Unfiled.`}
+          confirmLabel="Delete notebook"
+          onConfirm={() => confirmDeleteNotebook(deletingNotebook)}
+          onClose={() => setDeletingNotebook(null)}
         />
       )}
       {deleting && (

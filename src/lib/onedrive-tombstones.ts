@@ -11,6 +11,8 @@ export const TOMBSTONES_STORAGE_KEY = "sketchnote-library.onedrive.tombstones.v1
 export interface SyncTombstones {
   sketchnotes: Record<string, string>;
   icons: Record<string, string>;
+  /** Phase 4C notebook deletions. Missing in v1 tombstone records. */
+  notebooks?: Record<string, string>;
 }
 
 export interface StorageLike {
@@ -28,7 +30,7 @@ function getDefaultStorage(): StorageLike | null {
 }
 
 export function emptyTombstones(): SyncTombstones {
-  return { sketchnotes: {}, icons: {} };
+  return { sketchnotes: {}, icons: {}, notebooks: {} };
 }
 
 function sanitizeRecord(raw: unknown): Record<string, string> {
@@ -53,6 +55,7 @@ export function readLocalTombstones(storage: StorageLike | null = getDefaultStor
     return {
       sketchnotes: sanitizeRecord(rec.sketchnotes),
       icons: sanitizeRecord(rec.icons),
+      notebooks: sanitizeRecord(rec.notebooks),
     };
   } catch {
     return emptyTombstones();
@@ -72,7 +75,7 @@ export function writeLocalTombstones(
 }
 
 export function recordLocalDeletion(
-  kind: "sketchnote" | "icon",
+  kind: "sketchnote" | "icon" | "notebook",
   id: string,
   deletedAt: string = new Date().toISOString(),
   storage: StorageLike | null = getDefaultStorage(),
@@ -81,14 +84,17 @@ export function recordLocalDeletion(
   const current = readLocalTombstones(storage);
   if (kind === "sketchnote") {
     current.sketchnotes[id] = deletedAt;
-  } else {
+  } else if (kind === "icon") {
     current.icons[id] = deletedAt;
+  } else {
+    current.notebooks = current.notebooks ?? {};
+    current.notebooks[id] = deletedAt;
   }
   writeLocalTombstones(current, storage);
 }
 
 export function clearLocalTombstone(
-  kind: "sketchnote" | "icon",
+  kind: "sketchnote" | "icon" | "notebook",
   id: string,
   storage: StorageLike | null = getDefaultStorage(),
 ): void {
@@ -96,26 +102,31 @@ export function clearLocalTombstone(
   const current = readLocalTombstones(storage);
   if (kind === "sketchnote") {
     delete current.sketchnotes[id];
-  } else {
+  } else if (kind === "icon") {
     delete current.icons[id];
+  } else if (current.notebooks) {
+    delete current.notebooks[id];
   }
   writeLocalTombstones(current, storage);
 }
 
-export function mergeTombstones(local: SyncTombstones, remote: SyncTombstones): SyncTombstones {
-  const merged: SyncTombstones = {
-    sketchnotes: { ...local.sketchnotes },
-    icons: { ...local.icons },
-  };
-  for (const [id, ts] of Object.entries(remote.sketchnotes)) {
-    if (!merged.sketchnotes[id] || ts > merged.sketchnotes[id]) {
-      merged.sketchnotes[id] = ts;
-    }
-  }
-  for (const [id, ts] of Object.entries(remote.icons)) {
-    if (!merged.icons[id] || ts > merged.icons[id]) {
-      merged.icons[id] = ts;
+function mergeTombstoneMap(
+  local: Record<string, string> | undefined,
+  remote: Record<string, string> | undefined,
+): Record<string, string> {
+  const merged: Record<string, string> = { ...(local ?? {}) };
+  for (const [id, ts] of Object.entries(remote ?? {})) {
+    if (!merged[id] || ts > merged[id]) {
+      merged[id] = ts;
     }
   }
   return merged;
+}
+
+export function mergeTombstones(local: SyncTombstones, remote: SyncTombstones): SyncTombstones {
+  return {
+    sketchnotes: mergeTombstoneMap(local.sketchnotes, remote.sketchnotes),
+    icons: mergeTombstoneMap(local.icons, remote.icons),
+    notebooks: mergeTombstoneMap(local.notebooks, remote.notebooks),
+  };
 }

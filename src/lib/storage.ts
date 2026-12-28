@@ -8,10 +8,10 @@
 import { isValidISODate, kindForMime, normalizeTags, titleFromFilename, todayISODate } from "./library";
 import { normalizeCategory } from "./palette";
 import { clearLocalTombstone, recordLocalDeletion } from "./onedrive-tombstones";
-import type { Sketchnote, SketchnotePatch, SnippedIcon, SnippedIconPatch } from "./types";
+import type { Notebook, NotebookPatch, Sketchnote, SketchnotePatch, SnippedIcon, SnippedIconPatch } from "./types";
 
 export const DB_NAME = "sketchnote-library";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const STORES = {
   sketchnotes: "sketchnotes",
@@ -19,7 +19,12 @@ export const STORES = {
   thumbnails: "thumbnails",
   /** Reserved for Phase 2 Icon Sniper. */
   snippedIcons: "snipped_icons",
+  /** Phase 4C notebooks / collections. */
+  notebooks: "notebooks",
 } as const;
+
+const MAX_NOTEBOOK_NAME = 80;
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 export interface SketchnoteInput {
   file: Blob;
@@ -55,6 +60,8 @@ export interface LibraryBackup {
   sketchnotes: BackupEntry[];
   /** Phase 2 IconSnips. Missing in Phase 1 backups. */
   snippedIcons?: IconBackupEntry[];
+  /** Phase 4C notebooks. Missing in v1 backups. */
+  notebooks?: Notebook[];
 }
 
 export interface SnippedIconInput {
@@ -98,6 +105,16 @@ export interface SketchnoteStore {
   putSyncedSketchnote(sketchnote: Sketchnote, file: Blob, thumbnail: Blob | null): Promise<void>;
   /** Upsert a snipped icon from cloud sync, preserving its exact id and timestamps. */
   putSyncedIcon(icon: SnippedIcon): Promise<void>;
+  // Phase 4C: notebooks.
+  listNotebooks(): Promise<Notebook[]>;
+  getNotebook(id: string): Promise<Notebook | null>;
+  /** Insert or replace a notebook, preserving its exact id and timestamps. */
+  putNotebook(notebook: Notebook): Promise<Notebook>;
+  updateNotebook(id: string, patch: NotebookPatch): Promise<Notebook>;
+  /** Delete a notebook and unfile its sketchnotes. Never deletes the sketchnotes themselves. */
+  deleteNotebook(id: string): Promise<void>;
+  /** Upsert a notebook from cloud sync, preserving its exact id and timestamps. */
+  putSyncedNotebook(notebook: Notebook): Promise<void>;
 }
 
 interface BlobRecord {
@@ -158,6 +175,63 @@ export function sanitizePatch(patch: SketchnotePatch, current?: Sketchnote): Ske
   } else if (patch.tags !== undefined && current?.suggestedTags?.length) {
     // Drop any suggested tags the user has now accepted onto the sketchnote.
     out.suggestedTags = current.suggestedTags.filter((t) => !nextTags.includes(t));
+  }
+  if ("notebookId" in patch) {
+    const notebookId = coerceNotebookId(patch.notebookId);
+    if (notebookId) out.notebookId = notebookId;
+    else out.notebookId = undefined;
+  }
+  return out;
+}
+
+/** Accept a notebook id string; empty, null, or non-strings become undefined (Unfiled). */
+export function coerceNotebookId(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const id = value.trim();
+  return id || undefined;
+}
+
+function coerceNotebookColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const color = value.trim();
+  return HEX_COLOR.test(color) ? color.toLowerCase() : undefined;
+}
+
+/** Validate and normalise a notebook record read from storage, a backup, or a sync manifest. */
+export function coerceNotebook(value: unknown): Notebook | null {
+  if (!isRecord(value) || typeof value.id !== "string" || !value.id.trim()) return null;
+  const createdAt = typeof value.createdAt === "string" ? value.createdAt : new Date(0).toISOString();
+  const name =
+    typeof value.name === "string" && value.name.trim() ? value.name.trim().slice(0, MAX_NOTEBOOK_NAME) : "Untitled notebook";
+  const notebook: Notebook = {
+    id: value.id.trim(),
+    name,
+    order: typeof value.order === "number" && Number.isFinite(value.order) ? value.order : 0,
+    createdAt,
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : createdAt,
+  };
+  const cover = coerceNotebookId(value.coverSketchnoteId);
+  if (cover) notebook.coverSketchnoteId = cover;
+  const color = coerceNotebookColor(value.color);
+  if (color) notebook.color = color;
+  return notebook;
+}
+
+/** Clean up editable notebook fields. */
+export function sanitizeNotebookPatch(patch: NotebookPatch, current?: Notebook): NotebookPatch {
+  const out: NotebookPatch = {};
+  if (patch.name !== undefined) {
+    const name = patch.name.trim().slice(0, MAX_NOTEBOOK_NAME);
+    out.name = name || current?.name || "Untitled notebook";
+  }
+  if ("coverSketchnoteId" in patch) {
+    out.coverSketchnoteId = coerceNotebookId(patch.coverSketchnoteId);
+  }
+  if ("color" in patch) {
+    out.color = coerceNotebookColor(patch.color);
+  }
+  if (patch.order !== undefined) {
+    out.order = typeof patch.order === "number" && Number.isFinite(patch.order) ? patch.order : current?.order ?? 0;
   }
   return out;
 }
@@ -221,6 +295,8 @@ export function coerceSketchnote(value: unknown): Sketchnote | null {
     const cleaned = normalizeTags(value.suggestedTags.map(String)).filter((t) => !tags.includes(t));
     if (cleaned.length > 0) note.suggestedTags = cleaned;
   }
+  const notebookId = coerceNotebookId(value.notebookId);
+  if (notebookId) note.notebookId = notebookId;
   return note;
 }
 
@@ -279,6 +355,21 @@ function isPngDataUrl(value: unknown): value is string {
   return typeof value === "string" && value.startsWith("data:image/png");
 }
 
+/** Notebooks in a backup. v1 backups have none, which gives an empty list. */
+export function parseNotebookBackup(value: unknown): Notebook[] {
+  const data = parseBackupData(value);
+  if (!Array.isArray(data.notebooks)) return [];
+  const out: Notebook[] = [];
+  const seen = new Set<string>();
+  for (const raw of data.notebooks) {
+    const notebook = coerceNotebook(raw);
+    if (!notebook || seen.has(notebook.id)) continue;
+    seen.add(notebook.id);
+    out.push(notebook);
+  }
+  return out;
+}
+
 /** IconSnips in a backup. Phase 1 backups have none, which gives an empty list. */
 export function parseIconBackup(value: unknown): { icon: Omit<SnippedIcon, "blob">; png: string }[] {
   const data = parseBackupData(value);
@@ -324,6 +415,9 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
           if (!db.objectStoreNames.contains(STORES.snippedIcons)) {
             const icons = db.createObjectStore(STORES.snippedIcons, { keyPath: "id" });
             icons.createIndex("sketchnoteId", "sketchnoteId", { unique: false });
+          }
+          if (!db.objectStoreNames.contains(STORES.notebooks)) {
+            db.createObjectStore(STORES.notebooks, { keyPath: "id" });
           }
         };
         req.onsuccess = () => {
@@ -408,7 +502,15 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
   async update(id: string, patch: SketchnotePatch): Promise<Sketchnote> {
     const current = await this.get(id);
     if (!current) throw new Error("This sketchnote is no longer in the library.");
-    const next: Sketchnote = { ...current, ...sanitizePatch(patch, current), updatedAt: new Date().toISOString() };
+    const sanitized = sanitizePatch(patch, current);
+    const { notebookId, ...rest } = sanitized;
+    const next: Sketchnote = { ...current, ...rest, updatedAt: new Date().toISOString() };
+    if ("notebookId" in sanitized) {
+      if (typeof notebookId === "string" && notebookId) next.notebookId = notebookId;
+      else delete next.notebookId;
+    } else if (!next.notebookId) {
+      delete next.notebookId;
+    }
     const db = await this.open();
     const tx = db.transaction(STORES.sketchnotes, "readwrite");
     tx.objectStore(STORES.sketchnotes).put(next);
@@ -420,6 +522,7 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     const db = await this.open();
     const names: string[] = [STORES.sketchnotes, STORES.files, STORES.thumbnails];
     if (db.objectStoreNames.contains(STORES.snippedIcons)) names.push(STORES.snippedIcons);
+    if (db.objectStoreNames.contains(STORES.notebooks)) names.push(STORES.notebooks);
     const tx = db.transaction(names, "readwrite");
     tx.objectStore(STORES.sketchnotes).delete(id);
     tx.objectStore(STORES.files).delete(id);
@@ -436,6 +539,19 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
         if (typeof key === "string") deletedIconIds.push(key);
         cursor.delete();
         cursor.continue();
+      };
+    }
+    if (names.includes(STORES.notebooks)) {
+      const notebooksReq = tx.objectStore(STORES.notebooks).getAll() as IDBRequest<unknown[]>;
+      notebooksReq.onsuccess = () => {
+        const now = new Date().toISOString();
+        for (const raw of notebooksReq.result ?? []) {
+          const notebook = coerceNotebook(raw);
+          if (!notebook || notebook.coverSketchnoteId !== id) continue;
+          const next: Notebook = { ...notebook, updatedAt: now };
+          delete next.coverSketchnoteId;
+          tx.objectStore(STORES.notebooks).put(next);
+        }
       };
     }
     await transactionDone(tx);
@@ -470,12 +586,24 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
       exportedAt: new Date().toISOString(),
       sketchnotes: entries,
       snippedIcons,
+      notebooks: await this.listNotebooks(),
     };
   }
 
   async importBackup(backup: unknown): Promise<ImportResult> {
     const entries = parseBackup(backup);
     const result: ImportResult = { added: 0, updated: 0, skipped: 0 };
+    for (const notebook of parseNotebookBackup(backup)) {
+      const existing = await this.getNotebook(notebook.id);
+      if (existing && existing.updatedAt >= notebook.updatedAt) {
+        result.skipped++;
+        continue;
+      }
+      await this.putNotebook(notebook);
+      if (existing) result.updated++;
+      else result.added++;
+    }
+    const knownNotebooks = new Set((await this.listNotebooks()).map((notebook) => notebook.id));
     for (const entry of entries) {
       const existing = await this.get(entry.sketchnote.id);
       if (existing && existing.updatedAt >= entry.sketchnote.updatedAt) {
@@ -491,9 +619,13 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
         result.skipped++;
         continue;
       }
+      const sketchnote = { ...entry.sketchnote };
+      if (sketchnote.notebookId && !knownNotebooks.has(sketchnote.notebookId)) {
+        delete sketchnote.notebookId;
+      }
       const db = await this.open();
       const tx = db.transaction([STORES.sketchnotes, STORES.files, STORES.thumbnails], "readwrite");
-      tx.objectStore(STORES.sketchnotes).put(entry.sketchnote);
+      tx.objectStore(STORES.sketchnotes).put(sketchnote);
       tx.objectStore(STORES.files).put({ id: entry.sketchnote.id, blob: file } satisfies BlobRecord);
       if (thumbnail) tx.objectStore(STORES.thumbnails).put({ id: entry.sketchnote.id, blob: thumbnail } satisfies BlobRecord);
       await transactionDone(tx);
@@ -600,7 +732,9 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
   async putSyncedSketchnote(sketchnote: Sketchnote, file: Blob, thumbnail: Blob | null): Promise<void> {
     const db = await this.open();
     const tx = db.transaction([STORES.sketchnotes, STORES.files, STORES.thumbnails], "readwrite");
-    tx.objectStore(STORES.sketchnotes).put(sketchnote);
+    const stored = { ...sketchnote };
+    if (!stored.notebookId) delete stored.notebookId;
+    tx.objectStore(STORES.sketchnotes).put(stored);
     tx.objectStore(STORES.files).put({ id: sketchnote.id, blob: file } satisfies BlobRecord);
     if (thumbnail) {
       tx.objectStore(STORES.thumbnails).put({ id: sketchnote.id, blob: thumbnail } satisfies BlobRecord);
@@ -618,6 +752,64 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     } satisfies SnippedIcon);
     await transactionDone(tx);
     clearLocalTombstone("icon", icon.id);
+  }
+
+  async listNotebooks(): Promise<Notebook[]> {
+    const db = await this.open();
+    if (!db.objectStoreNames.contains(STORES.notebooks)) return [];
+    const rows = await this.readAll<unknown>(STORES.notebooks);
+    return rows
+      .map(coerceNotebook)
+      .filter((row): row is Notebook => row !== null)
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  }
+
+  async getNotebook(id: string): Promise<Notebook | null> {
+    const db = await this.open();
+    if (!db.objectStoreNames.contains(STORES.notebooks)) return null;
+    const row = await this.readOne<unknown>(STORES.notebooks, id);
+    return row === undefined ? null : coerceNotebook(row);
+  }
+
+  async putNotebook(notebook: Notebook): Promise<Notebook> {
+    const coerced = coerceNotebook(notebook);
+    if (!coerced) throw new Error("This notebook could not be saved.");
+    const db = await this.open();
+    const tx = db.transaction(STORES.notebooks, "readwrite");
+    tx.objectStore(STORES.notebooks).put(coerced);
+    await transactionDone(tx);
+    return coerced;
+  }
+
+  async updateNotebook(id: string, patch: NotebookPatch): Promise<Notebook> {
+    const current = await this.getNotebook(id);
+    if (!current) throw new Error("This notebook is no longer in the library.");
+    const sanitized = sanitizeNotebookPatch(patch, current);
+    const next: Notebook = { ...current, ...sanitized, updatedAt: new Date().toISOString() };
+    if (!next.coverSketchnoteId) delete next.coverSketchnoteId;
+    if (!next.color) delete next.color;
+    return this.putNotebook(next);
+  }
+
+  async deleteNotebook(id: string): Promise<void> {
+    const notes = await this.list();
+    const now = new Date().toISOString();
+    const db = await this.open();
+    const tx = db.transaction([STORES.notebooks, STORES.sketchnotes], "readwrite");
+    tx.objectStore(STORES.notebooks).delete(id);
+    for (const note of notes) {
+      if (note.notebookId !== id) continue;
+      const next: Sketchnote = { ...note, updatedAt: now };
+      delete next.notebookId;
+      tx.objectStore(STORES.sketchnotes).put(next);
+    }
+    await transactionDone(tx);
+    recordLocalDeletion("notebook", id, now);
+  }
+
+  async putSyncedNotebook(notebook: Notebook): Promise<void> {
+    await this.putNotebook(notebook);
+    clearLocalTombstone("notebook", notebook.id);
   }
 
   /** List icons snipped from one sketchnote. */

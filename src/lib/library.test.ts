@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   compareSketchnotes,
   detectMimeType,
+  coverNoteForNotebook,
   filterAndSort,
   formatDate,
   isValidISODate,
+  matchesNotebook,
   matchesSearch,
+  notebookCounts,
   ocrMatchSnippet,
   normalizeTag,
   normalizeTags,
@@ -13,7 +16,7 @@ import {
   titleFromFilename,
   todayISODate,
 } from "./library";
-import type { Sketchnote } from "./types";
+import type { Notebook, Sketchnote } from "./types";
 
 function note(partial: Partial<Sketchnote> & { id: string }): Sketchnote {
   return {
@@ -115,6 +118,38 @@ describe("filtering and sorting", () => {
     expect(filterAndSort(notes, { search: "", tags: ["workshop"], sort: "title" }).map((n) => n.id)).toEqual(["b", "a"]);
     expect(filterAndSort(notes, { search: "", tags: ["workshop", "design"], sort: "title" }).map((n) => n.id)).toEqual(["a"]);
     expect(filterAndSort(notes, { search: "review", tags: ["design"], sort: "title" }).map((n) => n.id)).toEqual(["d"]);
+  });
+
+  it("filters by notebook together with search and tags", () => {
+    const filed = [
+      note({ id: "a", title: "Design sprint kickoff", tags: ["design", "workshop"], notebookId: "books" }),
+      note({ id: "b", title: "Ágil retrospective", tags: ["workshop", "retro"] }),
+      note({ id: "c", title: "Chapter 3 summary", tags: ["book"], notebookId: "books" }),
+      note({ id: "d", title: "design review", tags: ["design"], notebookId: "talks" }),
+    ];
+    const notebooks: Notebook[] = [
+      { id: "books", name: "Books", coverSketchnoteId: "c", order: 1, createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z" },
+      { id: "talks", name: "Talks", order: 2, createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z" },
+    ];
+    expect(filterAndSort(filed, { search: "", tags: [], sort: "title", notebook: "all" }, notebooks).map((n) => n.id)).toEqual([
+      "b",
+      "c",
+      "d",
+      "a",
+    ]);
+    expect(filterAndSort(filed, { search: "", tags: [], sort: "title", notebook: "unfiled" }, notebooks).map((n) => n.id)).toEqual([
+      "b",
+    ]);
+    expect(filterAndSort(filed, { search: "", tags: [], sort: "title", notebook: "books" }, notebooks).map((n) => n.id)).toEqual([
+      "c",
+      "a",
+    ]);
+    expect(
+      filterAndSort(filed, { search: "design", tags: ["workshop"], sort: "title", notebook: "books" }, notebooks).map((n) => n.id),
+    ).toEqual(["a"]);
+    expect(matchesNotebook(filed[1], "unfiled")).toBe(true);
+    expect(notebookCounts(filed)).toEqual({ unfiled: 1, byId: { books: 2, talks: 1 } });
+    expect(coverNoteForNotebook(notebooks[0], filed)?.id).toBe("c");
   });
 
   it("does not mutate the input array", () => {

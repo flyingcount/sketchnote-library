@@ -33,6 +33,8 @@ export interface Sketchnote {
   ocrUpdatedAt?: string;
   /** Phase 3: normalised tag suggestions derived from OCR, excluding tags already on the note. */
   suggestedTags?: string[];
+  /** Phase 4C: notebook this sketchnote belongs to. Missing or unknown ids mean Unfiled. */
+  notebookId?: string;
 }
 
 /** Fields the user or local OCR can edit. */
@@ -41,16 +43,41 @@ export type SketchnotePatch = Partial<
     Sketchnote,
     "title" | "date" | "source" | "tags" | "notes" | "ocrText" | "ocrStatus" | "ocrUpdatedAt" | "suggestedTags"
   >
->;
+> & {
+  /** Set a notebook id, or `null` / `""` to move the sketchnote to Unfiled. */
+  notebookId?: string | null;
+};
 
 export type SortOrder = "newest" | "oldest" | "title";
+
+/** `"all"` shows every sketchnote; `"unfiled"` shows notes with no notebook; otherwise a notebook id. */
+export type NotebookFilter = "all" | "unfiled" | string;
 
 export interface LibraryQuery {
   search: string;
   /** Every selected tag must be present on a matching sketchnote. */
   tags: string[];
   sort: SortOrder;
+  /** Phase 4C notebook filter. Defaults to `"all"`. */
+  notebook?: NotebookFilter;
 }
+
+/** Phase 4C: a named collection of sketchnotes (Books, Meetings, Talks, Music, …). */
+export interface Notebook {
+  id: string;
+  name: string;
+  /** Optional sketchnote whose thumbnail is used as the notebook cover. */
+  coverSketchnoteId?: string;
+  /** Optional `#rrggbb` colour for the notebook card. */
+  color?: string;
+  /** Display order on the notebook shelf, lowest first. */
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Fields the user can edit on a notebook. */
+export type NotebookPatch = Partial<Pick<Notebook, "name" | "coverSketchnoteId" | "color" | "order">>;
 
 /**
  * Phase 2 (Icon Sniper). A hand-drawn icon snipped from a sketchnote page,

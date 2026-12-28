@@ -1,4 +1,4 @@
-import type { LibraryQuery, Sketchnote, SketchnoteKind, SortOrder } from "./types";
+import type { LibraryQuery, Notebook, NotebookFilter, Sketchnote, SketchnoteKind, SortOrder } from "./types";
 
 export const SORT_OPTIONS: { value: SortOrder; label: string }[] = [
   { value: "newest", label: "Newest first" },
@@ -155,6 +155,62 @@ export function matchesTags(note: Sketchnote, tags: string[]): boolean {
   return wanted.every((tag) => note.tags.includes(tag));
 }
 
+/**
+ * True when the sketchnote belongs in the selected notebook filter.
+ * If `knownNotebookIds` is given, a notebookId that is not in that set counts as Unfiled.
+ */
+export function matchesNotebook(
+  note: Sketchnote,
+  notebook: NotebookFilter | undefined,
+  knownNotebookIds?: Iterable<string>,
+): boolean {
+  if (!notebook || notebook === "all") return true;
+  const known = knownNotebookIds ? new Set(knownNotebookIds) : null;
+  const filedId = note.notebookId && (!known || known.has(note.notebookId)) ? note.notebookId : undefined;
+  if (notebook === "unfiled") return !filedId;
+  return filedId === notebook;
+}
+
+/** Sketchnotes filed in one notebook, in the given list order. */
+export function notesInNotebook(notes: Sketchnote[], notebookId: string): Sketchnote[] {
+  return notes.filter((note) => note.notebookId === notebookId);
+}
+
+/** How many sketchnotes sit in each notebook, plus the unfiled count. */
+export function notebookCounts(notes: Sketchnote[]): { unfiled: number; byId: Record<string, number> } {
+  const byId: Record<string, number> = {};
+  let unfiled = 0;
+  for (const note of notes) {
+    if (!note.notebookId) {
+      unfiled++;
+      continue;
+    }
+    byId[note.notebookId] = (byId[note.notebookId] ?? 0) + 1;
+  }
+  return { unfiled, byId };
+}
+
+/**
+ * Cover sketchnote for a notebook card: the chosen cover if it is still in the notebook,
+ * otherwise the most recently updated sketchnote in that notebook.
+ */
+export function coverNoteForNotebook(notebook: Notebook, notes: Sketchnote[]): Sketchnote | null {
+  const members = notesInNotebook(notes, notebook.id);
+  if (members.length === 0) return null;
+  if (notebook.coverSketchnoteId) {
+    const chosen = members.find((note) => note.id === notebook.coverSketchnoteId);
+    if (chosen) return chosen;
+  }
+  return [...members].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+}
+
+/** Sort notebooks for the shelf: `order`, then name. */
+export function sortNotebooks(notebooks: Notebook[]): Notebook[] {
+  return [...notebooks].sort(
+    (a, b) => a.order - b.order || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+  );
+}
+
 export function compareSketchnotes(a: Sketchnote, b: Sketchnote, sort: SortOrder): number {
   if (sort === "title") {
     const byTitle = a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
@@ -169,9 +225,15 @@ export function compareSketchnotes(a: Sketchnote, b: Sketchnote, sort: SortOrder
   return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
 }
 
-export function filterAndSort(notes: Sketchnote[], query: LibraryQuery): Sketchnote[] {
+export function filterAndSort(notes: Sketchnote[], query: LibraryQuery, notebooks?: Notebook[]): Sketchnote[] {
+  const known = notebooks?.map((notebook) => notebook.id);
   return notes
-    .filter((note) => matchesSearch(note, query.search) && matchesTags(note, query.tags))
+    .filter(
+      (note) =>
+        matchesSearch(note, query.search) &&
+        matchesTags(note, query.tags) &&
+        matchesNotebook(note, query.notebook, known),
+    )
     .sort((a, b) => compareSketchnotes(a, b, query.sort));
 }
 

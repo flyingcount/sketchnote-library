@@ -39,8 +39,9 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **CheatSheet** | (Phase 3) A printable A4 / Letter page of Palette icons. |
 | **Auto-sync** | (Phase 4A) Quiet OneDrive sync on open, on return to the app, and shortly after local library changes. Default on when connected. |
 | **Scan page** | (Phase 4B) Built-in camera scanner: photograph a paper page, straighten the four corners, clean the paper, and save a JPEG Sketchnote tagged `scan`. |
+| **Notebook** | (Phase 4C) A named collection of Sketchnotes, such as Books, Meetings, Talks, or Music. A Sketchnote belongs to at most one Notebook; otherwise it is Unfiled. Stored in `notebooks`. |
 
-Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`.
+Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`.
 
 ## 4. Testing and verification
 
