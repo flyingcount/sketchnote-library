@@ -7,6 +7,7 @@ const base = {
   source: "Talk",
   notes: "",
   tags: ["talk"],
+  notebookId: "nb-1",
 };
 
 describe("sync-conflict", () => {
@@ -18,5 +19,6 @@ describe("sync-conflict", () => {
   it("ignores OCR-only updates when metadata is unchanged", () => {
     expect(metadataDiffers(base, { ...base })).toBe(false);
     expect(metadataDiffers(base, { ...base, title: "Pulled title" })).toBe(true);
+    expect(metadataDiffers(base, { ...base, notebookId: "nb-2" })).toBe(true);
   });
 });

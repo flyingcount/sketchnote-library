@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { normalizeTags } from "@/lib/library";
-import type { Sketchnote, SketchnotePatch } from "@/lib/types";
+import { sortNotebooks } from "@/lib/library";
+import type { Notebook, Sketchnote, SketchnotePatch } from "@/lib/types";
 
 export interface MetadataValues {
   title: string;
@@ -11,21 +12,43 @@ export interface MetadataValues {
   source: string;
   tags: string[];
   notes: string;
+  /** Empty string means Unfiled. */
+  notebookId: string;
 }
 
 export function valuesFrom(note: Sketchnote): MetadataValues {
-  return { title: note.title, date: note.date, source: note.source, tags: [...note.tags], notes: note.notes };
+  return {
+    title: note.title,
+    date: note.date,
+    source: note.source,
+    tags: [...note.tags],
+    notes: note.notes,
+    notebookId: note.notebookId ?? "",
+  };
+}
+
+export function patchFromValues(values: MetadataValues): SketchnotePatch {
+  return {
+    title: values.title,
+    date: values.date,
+    source: values.source,
+    tags: values.tags,
+    notes: values.notes,
+    notebookId: values.notebookId || null,
+  };
 }
 
 export function MetadataFields({
   values,
   onChange,
   suggestions = [],
+  notebooks = [],
   idPrefix,
 }: {
   values: MetadataValues;
   onChange: (values: MetadataValues) => void;
   suggestions?: string[];
+  notebooks?: Notebook[];
   idPrefix?: string;
 }) {
   const autoId = useId();
@@ -62,6 +85,25 @@ export function MetadataFields({
           onChange={(e) => set({ title: e.target.value })}
           autoComplete="off"
         />
+      </div>
+      <div>
+        <label className={labelClass} htmlFor={`${prefix}-notebook`}>
+          Notebook
+        </label>
+        <select
+          id={`${prefix}-notebook`}
+          className={inputClass}
+          value={values.notebookId}
+          onChange={(e) => set({ notebookId: e.target.value })}
+          data-testid="notebook-select"
+        >
+          <option value="">Unfiled</option>
+          {sortNotebooks(notebooks).map((notebook) => (
+            <option key={notebook.id} value={notebook.id}>
+              {notebook.name}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -152,11 +194,13 @@ export function MetadataFields({
 export function MetadataDialog({
   note,
   suggestions,
+  notebooks = [],
   onSave,
   onClose,
 }: {
   note: Sketchnote;
   suggestions: string[];
+  notebooks?: Notebook[];
   onSave: (patch: SketchnotePatch) => Promise<void>;
   onClose: () => void;
 }) {
@@ -186,7 +230,7 @@ export function MetadataDialog({
           setSaving(true);
           setError(null);
           try {
-            await onSave(values);
+            await onSave(patchFromValues(values));
             ref.current?.close();
           } catch (err) {
             setError(err instanceof Error ? err.message : "Could not save changes.");
@@ -208,7 +252,7 @@ export function MetadataDialog({
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-4">
-          <MetadataFields values={values} onChange={setValues} suggestions={suggestions} />
+          <MetadataFields values={values} onChange={setValues} suggestions={suggestions} notebooks={notebooks} />
           {error && (
             <p role="alert" className="mt-3 text-sm text-red-700">
               {error}

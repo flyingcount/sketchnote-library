@@ -88,6 +88,16 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - Save writes one JPEG image Sketchnote per page (quality about 0.9, long edge capped near 3500 px), titled `Scan YYYY-MM-DD (n)`, tagged `scan`. Output still passes `validateUpload`, uses the existing thumbnail path, queues local OCR, and emits a library change so Phase 4A auto-sync can upload it.
 - Detection, perspective warp, rotation, and paper whitening live in `src/lib/scan-*.ts` as pure `PixelBuffer` algorithms. No new network destinations, stores, or backup fields.
 
+## 5c. Phase 4C: Notebooks / Collections
+
+- A **Notebook** groups sketchnotes (Books, Meetings, Talks, Music, and so on) alongside tags. Each sketchnote belongs to at most one notebook. Notes without a notebook are **Unfiled**. Existing v1 notes stay valid and unfiled.
+- Library shelf: **All**, **Unfiled**, then user notebooks with a cover thumbnail and item count. The notebook filter combines with search and tags.
+- Create, rename, set cover, and delete notebooks from the shelf. Deleting a notebook unfiles its sketchnotes and never deletes them.
+- Move a sketchnote from the library card (**Move to notebook…**) or from the details Notebook select (**Unfiled** is the default).
+- IndexedDB `DB_VERSION` is 2 and adds the `notebooks` store. Existing stores are left untouched. Optional `Sketchnote.notebookId` is stored with the note.
+- Backups may include a top-level `notebooks` array. v1 backups without it still import. Unknown `notebookId`s become Unfiled.
+- OneDrive manifests may include optional `notebooks`. Tombstones may include optional notebook deletions. Newest `updatedAt` wins. Phase 4A auto-sync uploads notebook changes after local edits.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)
@@ -109,14 +119,19 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 | `ocrStatus` | `"done" \| "error"`? | Phase 3: local OCR status |
 | `ocrUpdatedAt` | string? | Phase 3: ISO timestamp of last OCR run |
 | `suggestedTags` | string[]? | Phase 3: normalised tag suggestions from OCR |
+| `notebookId` | string? | Phase 4C: notebook this sketchnote belongs to; missing means Unfiled |
 
-### IndexedDB (`sketchnote-library`, version 1)
+### IndexedDB (`sketchnote-library`, version 2)
 | Object store | Key | Contents |
 | --- | --- | --- |
 | `sketchnotes` | `id` | Sketchnote metadata |
 | `files` | `id` | Original file Blob |
 | `thumbnails` | `id` | First-page thumbnail Blob (JPEG) |
 | `snipped_icons` | `id` (index `sketchnoteId`) | Reserved for Phase 2 `IconSnip` records |
+| `notebooks` | `id` | Phase 4C `Notebook` records |
+
+### Notebook (Phase 4C)
+`id`, `name`, optional `coverSketchnoteId`, optional `color` (`#rrggbb`), `order`, `createdAt`, `updatedAt`.
 
 ### IconSnip (Phase 2)
 `id`, `sketchnoteId`, `page`, `label` (the icon name), `category` (People, Arrows & Connectors, Frames & Banners, Concepts, Objects, Other), `tags`, `width`, `height`, transparent PNG `blob`, `createdAt`, `updatedAt`.
@@ -126,9 +141,9 @@ The field names follow the Phase 1 store: the `snipped_icons` index is `sketchno
 Icon categories: People, Arrows & Connectors, Frames & Banners, Concepts, Objects, Other.
 
 ### Backup file
-`{ format: "sketchnote-library-backup", version: 1, exportedAt, sketchnotes: [{ sketchnote, file: data URL, thumbnail: data URL | null }], snippedIcons?: [{ icon, png: data URL }] }`
+`{ format: "sketchnote-library-backup", version: 1, exportedAt, sketchnotes: [{ sketchnote, file: data URL, thumbnail: data URL | null }], snippedIcons?: [{ icon, png: data URL }], notebooks?: Notebook[] }`
 
-`snippedIcons` was added in Phase 2. Phase 1 backups without it still import, and importing never removes icons already on the device.
+`snippedIcons` was added in Phase 2. Phase 1 backups without it still import, and importing never removes icons already on the device. `notebooks` was added in Phase 4C. Backups without it still import, and a `notebookId` that does not match a known notebook is treated as Unfiled.
 
 ## 7. Non-goals
 

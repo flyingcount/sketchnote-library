@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { OfflineIndicator } from "./offline-indicator";
 import { OneDriveHeaderControls } from "./onedrive-header-controls";
-import { MetadataFields, valuesFrom, type MetadataValues } from "./metadata-form";
+import { MetadataFields, patchFromValues, valuesFrom, type MetadataValues } from "./metadata-form";
 import { emitLibraryChange, onLibrarySyncComplete } from "@/lib/library-events";
 import { openPdf, pdfPageSize, renderPdfPage } from "@/lib/pdf";
 import { getStore } from "@/lib/storage";
@@ -41,7 +41,7 @@ import {
   zoomOut,
   type ZoomMode,
 } from "@/lib/viewer";
-import type { Sketchnote } from "@/lib/types";
+import type { Notebook, Sketchnote } from "@/lib/types";
 import { SnipDialog } from "./snip-dialog";
 import { captureSnip } from "@/lib/snip-capture";
 import {
@@ -99,6 +99,7 @@ export function ViewerApp() {
   const [ocrDraft, setOcrDraft] = useState("");
   const [ocrRunning, setOcrRunning] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [snipMode, setSnipMode] = useState(false);
   const [snipShape, setSnipShape] = useState<SnipShape>("rectangle");
   const [selection, setSelection] = useState<Rect | null>(null);
@@ -195,6 +196,7 @@ export function ViewerApp() {
         }
         setStatus("ready");
         store.list().then((all) => active && setSuggestions(tagCounts(all).map((t) => t.tag))).catch(() => undefined);
+        store.listNotebooks().then((listed) => active && setNotebooks(listed)).catch(() => undefined);
       } catch (err) {
         if (!active) return;
         setStatus("error");
@@ -219,6 +221,10 @@ export function ViewerApp() {
     return onLibrarySyncComplete((detail) => {
       if (!id || (!detail.pulled && detail.importedNoteIds.length === 0)) return;
       void getStore()
+        .listNotebooks()
+        .then((listed) => setNotebooks(listed))
+        .catch(() => undefined);
+      void getStore()
         .get(id)
         .then((found) => {
           if (!found) {
@@ -234,7 +240,8 @@ export function ViewerApp() {
               currentDraft!.date !== saved!.date ||
               currentDraft!.source !== saved!.source ||
               currentDraft!.notes !== saved!.notes ||
-              currentDraft!.tags.join(",") !== saved!.tags.join(","));
+              currentDraft!.tags.join(",") !== saved!.tags.join(",") ||
+              currentDraft!.notebookId !== saved!.notebookId);
           const ocrDirty = ocrDraftRef.current !== (currentNote?.ocrText ?? "");
           if (!metadataDirty && !ocrDirty) {
             rememberBaseline(found);
@@ -403,9 +410,10 @@ export function ViewerApp() {
         if (ocrEdited && (latest.ocrText ?? "") !== (baselineAtClick.ocrText ?? "")) {
           throw new Error(STALE_EDIT_MESSAGE);
         }
+        const patch = patchFromValues(draftAtClick);
         const updated = await getStore().update(
           note.id,
-          ocrEdited ? { ...draftAtClick, ocrText: ocrAtClick } : { ...draftAtClick },
+          ocrEdited ? { ...patch, ocrText: ocrAtClick } : patch,
         );
         emitLibraryChange("metadata");
         rememberBaseline(updated);
@@ -943,7 +951,7 @@ export function ViewerApp() {
             aria-label="Sketchnote details"
           >
             <h2 className="mb-3 text-lg font-semibold">Details</h2>
-            <MetadataFields values={draft} onChange={applyDraft} suggestions={suggestions} idPrefix="viewer" />
+            <MetadataFields values={draft} onChange={applyDraft} suggestions={suggestions} notebooks={notebooks} idPrefix="viewer" />
             <p className="mt-3 text-xs text-ink-faint">
               {note.kind === "pdf" ? "PDF" : "Image"} · {note.fileName}
             </p>

@@ -47,6 +47,31 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 - **Save:** tap **Save**. Each page is stored as a JPEG in the library, titled like **Scan 2026-12-28 (1)**, with the tag **scan**. Handwriting search then runs on the device, the same as for uploaded scans. If Auto-sync is on, the new pages upload to OneDrive a few seconds later.
 - Closing the scanner turns the camera off. Photos stay on this device; nothing is sent to a Sketchnote Library server.
 
+### Phase 4C: Notebooks
+
+- **Notebooks** sit in a row above the gallery. Use them to group sketchnotes, for example **Books**, **Meetings**, **Talks**, or **Music**. Tags still work as well.
+- **All** shows every sketchnote. **Unfiled** shows sketchnotes that are not in a notebook. Existing sketchnotes start as Unfiled.
+- Tap a notebook card to show only the sketchnotes in that notebook. Search and tags still apply.
+- Each notebook card shows a cover picture and how many sketchnotes it holds. The cover is the picture you chose, or the most recently updated sketchnote in that notebook.
+- Deleting a notebook does **not** delete its sketchnotes. They move to **Unfiled**.
+
+## Use notebooks
+
+1. Open Sketchnote Library.
+2. Above the gallery, tap **New notebook**.
+3. Type a name, for example **Books**. You can also tap a colour circle.
+4. Tap **Create notebook**. The new notebook appears in the row.
+5. On a sketchnote card, tap the **notebook** icon (the small book). You can also open the sketchnote, tap **Details**, and use the **Notebook** list.
+6. Choose the notebook, then tap **Move** (or **Save** / **Save details**).
+7. Repeat for another sketchnote.
+8. Tap the notebook card to see only those sketchnotes. Tap **All** to see everything again, or **Unfiled** to see sketchnotes that are not in a notebook.
+9. To rename a notebook, change its cover, or delete it, tap the **⋯** button on that notebook card.
+10. To rename, tap **Rename notebook**, type the new name, then tap **Save name**.
+11. To choose a cover, pick a sketchnote in the **Cover** list, then tap **Save cover**.
+12. To delete the notebook, tap **Delete notebook**, then confirm. The sketchnotes stay in the library and become Unfiled.
+
+Notebooks are saved on this device, included in **Backup → Export backup**, and synced by OneDrive (including Auto-sync) when OneDrive is connected.
+
 ## Scan a paper page with the camera
 
 1. Open Sketchnote Library.
@@ -70,7 +95,8 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 | **Phase 2** | **Icon Sniper:** snip hand-drawn icons from scanned pages with a rectangle or freehand lasso. The paper is removed smoothly into transparency while pencil and marker shading is kept, the snip is trimmed tightly to the outermost strokes, and a quick eraser removes stray marks. Snips go into a tagged **Icon Palette**, linked back to the source page, with one-tap copy as a transparent PNG. |
 | **Phase 3** | Printable A4 / US Letter icon cheat-sheets (print / Save as PDF and PNG download), and local on-device handwriting OCR search with editable extracted text and one-tap automatic tag suggestions. |
 | **Phase 4A** | Automatic OneDrive sync: PC, iPad, and phone stay in sync without tapping **Sync now**, with an Auto-sync switch and a quiet status next to the OneDrive button. |
-| **Phase 4B (this release)** | Built-in camera scanner: photograph a paper page, drag the four corners, straighten and clean it, and save it into the library. |
+| **Phase 4B** | Built-in camera scanner: photograph a paper page, drag the four corners, straighten and clean it, and save it into the library. |
+| **Phase 4C (this release)** | Notebooks / Collections: group sketchnotes into notebooks such as Books, Meetings, Talks, and Music, and filter the gallery by notebook. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
@@ -172,7 +198,7 @@ Leave Auto-sync on if you use Sketchnote Library on a PC, iPad, and phone and wa
 2. Copy that file to the other device (for example with AirDrop, Files, or a USB drive).
 3. On the other device, open Sketchnote Library, tap **Backup** → **Import backup…**, and choose the file.
 
-Importing merges: new sketchnotes and snipped icons are added, and if the same sketchnote or icon exists on both devices, the most recently edited copy is kept.
+Importing merges: new sketchnotes, notebooks, and snipped icons are added, and if the same sketchnote, notebook, or icon exists on both devices, the most recently edited copy is kept. Backups made before notebooks still import; those sketchnotes stay Unfiled.
 
 ## For developers and coding agents
 

@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   BackupFormatError,
   DB_NAME,
+  DB_VERSION,
   IndexedDbSketchnoteStore,
   STORES,
   blobToDataUrl,
   dataUrlToBlob,
   parseBackup,
+  parseNotebookBackup,
 } from "./storage";
 
 let factory: IDBFactory;
@@ -24,18 +26,18 @@ function pdfBlob(text = "%PDF-1.4 sample") {
 
 function openRaw(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = factory.open(DB_NAME, 1);
+    const req = factory.open(DB_NAME, DB_VERSION);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
 describe("IndexedDB store", () => {
-  it("creates the sketchnote stores and the reserved snipped_icons store", async () => {
+  it("creates the sketchnote stores, the reserved snipped_icons store, and notebooks", async () => {
     await store.list();
     const db = await openRaw();
     expect([...db.objectStoreNames].sort()).toEqual(
-      [STORES.files, STORES.sketchnotes, STORES.snippedIcons, STORES.thumbnails].sort(),
+      [STORES.files, STORES.notebooks, STORES.sketchnotes, STORES.snippedIcons, STORES.thumbnails].sort(),
     );
     db.close();
   });
@@ -193,5 +195,175 @@ describe("backup export and import", () => {
     expect(restored?.ocrText).toBe("Systems thinking and feedback loops");
     expect(restored?.ocrStatus).toBe("done");
     expect(restored?.suggestedTags).toEqual(["feedback"]);
+  });
+});
+
+describe("notebooks and IndexedDB v2", () => {
+  it("upgrades a v1 database to v2 without losing sketchnotes, files, thumbnails, or icons", async () => {
+    await new Promise<void>((resolve, reject) => {
+      const req = factory.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        db.createObjectStore(STORES.sketchnotes, { keyPath: "id" });
+        db.createObjectStore(STORES.files, { keyPath: "id" });
+        db.createObjectStore(STORES.thumbnails, { keyPath: "id" });
+        const icons = db.createObjectStore(STORES.snippedIcons, { keyPath: "id" });
+        icons.createIndex("sketchnoteId", "sketchnoteId", { unique: false });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(
+          [STORES.sketchnotes, STORES.files, STORES.thumbnails, STORES.snippedIcons],
+          "readwrite",
+        );
+        tx.objectStore(STORES.sketchnotes).put({
+          id: "v1-note",
+          title: "Kept from v1",
+          date: "2026-01-02",
+          source: "",
+          tags: ["legacy"],
+          notes: "",
+          pageCount: 1,
+          mimeType: "application/pdf",
+          fileName: "legacy.pdf",
+          fileSize: 4,
+          kind: "pdf",
+          createdAt: "2026-01-02T00:00:00.000Z",
+          updatedAt: "2026-01-02T00:00:00.000Z",
+        });
+        tx.objectStore(STORES.files).put({ id: "v1-note", blob: pdfBlob("v1-bytes") });
+        tx.objectStore(STORES.thumbnails).put({ id: "v1-note", blob: new Blob(["v1-thumb"]) });
+        tx.objectStore(STORES.snippedIcons).put({
+          id: "v1-icon",
+          sketchnoteId: "v1-note",
+          page: 1,
+          label: "Star",
+          category: "Other",
+          tags: [],
+          width: 8,
+          height: 8,
+          blob: new Blob(["png"], { type: "image/png" }),
+          createdAt: "2026-01-02T00:00:00.000Z",
+          updatedAt: "2026-01-02T00:00:00.000Z",
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+
+    const upgraded = new IndexedDbSketchnoteStore(factory);
+    const notes = await upgraded.list();
+    expect(notes).toHaveLength(1);
+    expect(notes[0].title).toBe("Kept from v1");
+    expect(notes[0].notebookId).toBeUndefined();
+    expect(await (await upgraded.getFile("v1-note"))!.text()).toBe("v1-bytes");
+    expect(await (await upgraded.getThumbnail("v1-note"))!.text()).toBe("v1-thumb");
+    expect((await upgraded.getIcon("v1-icon"))?.label).toBe("Star");
+    expect(await upgraded.listNotebooks()).toEqual([]);
+    const db = await openRaw();
+    expect(db.version).toBe(2);
+    expect(db.objectStoreNames.contains(STORES.notebooks)).toBe(true);
+    db.close();
+  });
+
+  it("creates, renames, assigns, and deletes notebooks without deleting sketchnotes", async () => {
+    const note = await store.add({
+      file: pdfBlob(),
+      thumbnail: null,
+      fileName: "talk.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+    });
+    const now = "2026-12-28T10:00:00.000Z";
+    await store.putNotebook({
+      id: "nb-books",
+      name: "  Books  ",
+      color: "#B4542A",
+      order: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    expect((await store.listNotebooks())[0]).toMatchObject({ id: "nb-books", name: "Books", color: "#b4542a" });
+
+    const filed = await store.update(note.id, { notebookId: "nb-books" });
+    expect(filed.notebookId).toBe("nb-books");
+
+    await store.updateNotebook("nb-books", { name: "Reading", coverSketchnoteId: note.id });
+    expect((await store.getNotebook("nb-books"))?.name).toBe("Reading");
+    expect((await store.getNotebook("nb-books"))?.coverSketchnoteId).toBe(note.id);
+
+    await store.deleteNotebook("nb-books");
+    expect(await store.getNotebook("nb-books")).toBeNull();
+    const unfiled = await store.get(note.id);
+    expect(unfiled).not.toBeNull();
+    expect(unfiled?.notebookId).toBeUndefined();
+  });
+
+  it("imports a v1 backup and round-trips notebooks, dropping unknown notebook ids", async () => {
+    const v1 = {
+      format: "sketchnote-library-backup",
+      version: 1,
+      exportedAt: "2026-01-01T00:00:00.000Z",
+      sketchnotes: [
+        {
+          sketchnote: {
+            id: "old-1",
+            title: "Old",
+            date: "2026-01-01",
+            source: "",
+            tags: [],
+            notes: "",
+            pageCount: 1,
+            mimeType: "application/pdf",
+            fileName: "old.pdf",
+            fileSize: 3,
+            kind: "pdf",
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+          file: await blobToDataUrl(pdfBlob("old")),
+          thumbnail: null,
+        },
+      ],
+    };
+    expect(parseNotebookBackup(v1)).toEqual([]);
+    expect(await store.importBackup(v1)).toEqual({ added: 1, updated: 0, skipped: 0 });
+    expect((await store.get("old-1"))?.notebookId).toBeUndefined();
+
+    const note = await store.add({
+      file: pdfBlob("nb"),
+      thumbnail: null,
+      fileName: "nb.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+    });
+    await store.putNotebook({
+      id: "nb-talks",
+      name: "Talks",
+      order: 1,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T10:00:00.000Z",
+    });
+    await store.update(note.id, { notebookId: "nb-talks" });
+    const backup = await store.exportBackup();
+    expect(backup.notebooks?.map((nb) => nb.id)).toEqual(["nb-talks"]);
+
+    const fresh = new IndexedDbSketchnoteStore(new IDBFactory());
+    const imported = await fresh.importBackup(backup);
+    expect(imported.added).toBeGreaterThanOrEqual(2);
+    expect((await fresh.getNotebook("nb-talks"))?.name).toBe("Talks");
+    expect((await fresh.get(note.id))?.notebookId).toBe("nb-talks");
+
+    const dangling = structuredClone(backup);
+    dangling.notebooks = [];
+    dangling.sketchnotes = dangling.sketchnotes.filter((entry) => entry.sketchnote.id === note.id);
+    dangling.sketchnotes[0].sketchnote.updatedAt = "2999-01-01T00:00:00.000Z";
+    const other = new IndexedDbSketchnoteStore(new IDBFactory());
+    await other.importBackup(dangling);
+    expect((await other.get(note.id))?.notebookId).toBeUndefined();
   });
 });

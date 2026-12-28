@@ -17,7 +17,8 @@ export type LibraryChangeKind =
   | "icon-snip"
   | "icon-edit"
   | "icon-delete"
-  | "import";
+  | "import"
+  | "notebook";
 
 export interface LibrarySyncDetail {
   importedNoteIds: string[];
@@ -33,6 +34,7 @@ const LOCAL_KINDS = new Set<LibraryChangeKind>([
   "icon-edit",
   "icon-delete",
   "import",
+  "notebook",
 ]);
 
 function bus(): EventTarget | null {

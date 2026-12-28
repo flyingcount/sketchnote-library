@@ -8,16 +8,17 @@ export function isStaleEdit(openedUpdatedAt: string, latestUpdatedAt: string | u
   return Boolean(latestUpdatedAt && latestUpdatedAt !== openedUpdatedAt);
 }
 
-/** True when title, date, source, notes, or tags changed. OCR-only writes do not count. */
+/** True when title, date, source, notes, tags, or notebook changed. OCR-only writes do not count. */
 export function metadataDiffers(
-  opened: Pick<Sketchnote, "title" | "date" | "source" | "notes" | "tags">,
-  latest: Pick<Sketchnote, "title" | "date" | "source" | "notes" | "tags">,
+  opened: Pick<Sketchnote, "title" | "date" | "source" | "notes" | "tags" | "notebookId">,
+  latest: Pick<Sketchnote, "title" | "date" | "source" | "notes" | "tags" | "notebookId">,
 ): boolean {
   return (
     opened.title !== latest.title ||
     opened.date !== latest.date ||
     opened.source !== latest.source ||
     opened.notes !== latest.notes ||
-    opened.tags.join("\0") !== latest.tags.join("\0")
+    opened.tags.join("\0") !== latest.tags.join("\0") ||
+    (opened.notebookId ?? "") !== (latest.notebookId ?? "")
   );
 }

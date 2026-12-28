@@ -217,6 +217,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
           summary.inboxImported > 0 ||
           summary.sketchnotesPulled > 0 ||
           summary.iconsPulled > 0 ||
+          summary.notebooksPulled > 0 ||
           summary.deletedLocal > 0;
         emitLibrarySyncComplete({
           importedNoteIds: summary.importedNotes.map((n) => n.id),

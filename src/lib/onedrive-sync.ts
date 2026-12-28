@@ -29,8 +29,8 @@ import {
   type StorageLike,
   type SyncTombstones,
 } from "./onedrive-tombstones";
-import { coerceIcon, coerceSketchnote, type SketchnoteStore } from "./storage";
-import type { Sketchnote, SnippedIcon } from "./types";
+import { coerceIcon, coerceNotebook, coerceSketchnote, type SketchnoteStore } from "./storage";
+import type { Notebook, Sketchnote, SnippedIcon } from "./types";
 
 export const SYNC_SUBFOLDER = ".sketchnote-sync";
 export const MANIFEST_VERSION = 1;
@@ -61,6 +61,8 @@ export interface OneDriveSyncManifest {
   icons: Record<string, SyncedIconEntry>;
   tombstones: SyncTombstones;
   inboxItems: Record<string, SyncedInboxRecord>;
+  /** Phase 4C notebooks. Missing in v1 manifests. */
+  notebooks?: Record<string, Notebook>;
 }
 
 export interface PreparedFileResult {
@@ -74,6 +76,8 @@ export interface OneDriveSyncSummary {
   sketchnotesPushed: number;
   iconsPulled: number;
   iconsPushed: number;
+  notebooksPulled: number;
+  notebooksPushed: number;
   deletedLocal: number;
   deletedRemote: number;
   errors: string[];
@@ -116,8 +120,19 @@ export function emptyManifest(): OneDriveSyncManifest {
     icons: {},
     tombstones: emptyTombstones(),
     inboxItems: {},
+    notebooks: {},
   };
 }
+
+const KNOWN_MANIFEST_KEYS = new Set([
+  "version",
+  "updatedAt",
+  "sketchnotes",
+  "icons",
+  "tombstones",
+  "inboxItems",
+  "notebooks",
+]);
 
 export function parseSyncManifest(raw: unknown): OneDriveSyncManifest {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyManifest();
@@ -162,7 +177,25 @@ export function parseSyncManifest(raw: unknown): OneDriveSyncManifest {
     manifest.tombstones = {
       sketchnotes: toMap(t.sketchnotes),
       icons: toMap(t.icons),
+      notebooks: toMap(t.notebooks),
     };
+  }
+
+  if (obj.notebooks && typeof obj.notebooks === "object" && !Array.isArray(obj.notebooks)) {
+    manifest.notebooks = {};
+    for (const [id, val] of Object.entries(obj.notebooks as Record<string, unknown>)) {
+      const notebook = coerceNotebook(val);
+      if (notebook && notebook.id === id) {
+        manifest.notebooks[id] = notebook;
+      }
+    }
+  }
+
+  // Keep unknown keys so a newer manifest round-trips through this build.
+  for (const [key, value] of Object.entries(obj)) {
+    if (!KNOWN_MANIFEST_KEYS.has(key)) {
+      (manifest as unknown as Record<string, unknown>)[key] = value;
+    }
   }
 
   if (obj.inboxItems && typeof obj.inboxItems === "object" && !Array.isArray(obj.inboxItems)) {
@@ -224,6 +257,12 @@ export function formatSyncSummary(summary: OneDriveSyncSummary): string {
   if (summary.iconsPushed > 0) {
     parts.push(`pushed ${summary.iconsPushed} icon${summary.iconsPushed === 1 ? "" : "s"}`);
   }
+  if (summary.notebooksPulled > 0) {
+    parts.push(`pulled ${summary.notebooksPulled} notebook${summary.notebooksPulled === 1 ? "" : "s"}`);
+  }
+  if (summary.notebooksPushed > 0) {
+    parts.push(`pushed ${summary.notebooksPushed} notebook${summary.notebooksPushed === 1 ? "" : "s"}`);
+  }
   if (summary.deletedLocal > 0) {
     parts.push(`removed ${summary.deletedLocal} deleted item${summary.deletedLocal === 1 ? "" : "s"} locally`);
   }
@@ -264,6 +303,8 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
     sketchnotesPushed: 0,
     iconsPulled: 0,
     iconsPushed: 0,
+    notebooksPulled: 0,
+    notebooksPushed: 0,
     deletedLocal: 0,
     deletedRemote: 0,
     errors: [],
@@ -294,11 +335,23 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
   const tombstones = mergeTombstones(localTombstones, manifest.tombstones);
   manifest.tombstones = tombstones;
 
+  if (!manifest.notebooks) manifest.notebooks = {};
+  const notebookTombstones = tombstones.notebooks ?? {};
+
   // Snapshot local library before applying deletions.
   let localNotes = await store.list();
   let localIcons = await store.listIcons();
+  let localNotebooks = await store.listNotebooks();
 
   // 1. Apply remote deletions locally.
+  for (const notebook of localNotebooks) {
+    const deletedAt = notebookTombstones[notebook.id];
+    if (deletedAt && deletedAt >= notebook.updatedAt) {
+      await store.deleteNotebook(notebook.id);
+      summary.deletedLocal++;
+    }
+  }
+  localNotes = await store.list();
   for (const note of localNotes) {
     const deletedAt = tombstones.sketchnotes[note.id];
     if (deletedAt && deletedAt >= note.updatedAt) {
@@ -315,6 +368,13 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
   }
 
   // 2. Apply local deletions remotely.
+  for (const [id, notebook] of Object.entries({ ...manifest.notebooks })) {
+    const deletedAt = notebookTombstones[id];
+    if (deletedAt && deletedAt >= notebook.updatedAt) {
+      delete manifest.notebooks[id];
+      summary.deletedRemote++;
+    }
+  }
   for (const [id, entry] of Object.entries({ ...manifest.sketchnotes })) {
     const deletedAt = tombstones.sketchnotes[id];
     if (deletedAt && deletedAt >= entry.sketchnote.updatedAt) {
@@ -348,8 +408,10 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
   // Refresh local lists after applying deletions.
   localNotes = await store.list();
   localIcons = await store.listIcons();
+  localNotebooks = await store.listNotebooks();
   const localNoteById = new Map(localNotes.map((n) => [n.id, n]));
   const localIconById = new Map(localIcons.map((i) => [i.id, i]));
+  const localNotebookById = new Map(localNotebooks.map((n) => [n.id, n]));
 
   // 3. Discover & import new scans placed directly in {syncFolder}/.
   onProgress?.(`Checking “${syncFolder}” for new scans…`);
@@ -423,7 +485,39 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
     }
   }
 
-  // 4. Two-way sketchnote sync (newest updatedAt wins).
+  // 4. Two-way notebook sync (newest updatedAt wins).
+  onProgress?.("Syncing notebooks…");
+  const allNotebookIds = new Set<string>([
+    ...localNotebookById.keys(),
+    ...Object.keys(manifest.notebooks),
+  ]);
+
+  for (const id of allNotebookIds) {
+    const local = localNotebookById.get(id);
+    const remote = manifest.notebooks[id];
+    const deletedAt = notebookTombstones[id];
+
+    if (local && (!remote || local.updatedAt > remote.updatedAt)) {
+      if (deletedAt && deletedAt >= local.updatedAt) continue;
+      manifest.notebooks[id] = local;
+      summary.notebooksPushed++;
+    } else if (remote && (!local || remote.updatedAt > local.updatedAt)) {
+      if (deletedAt && deletedAt >= remote.updatedAt) continue;
+      try {
+        await store.putSyncedNotebook(remote);
+        localNotebookById.set(remote.id, remote);
+        summary.notebooksPulled++;
+      } catch (err) {
+        summary.errors.push(
+          `Could not pull notebook “${remote.name}”${err instanceof Error ? `: ${err.message}` : ""}.`,
+        );
+      }
+    }
+  }
+
+  const knownNotebookIds = new Set(localNotebookById.keys());
+
+  // 5. Two-way sketchnote sync (newest updatedAt wins).
   onProgress?.("Syncing sketchnotes…");
   const allNoteIds = new Set<string>([
     ...localNoteById.keys(),
@@ -489,6 +583,9 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
         }
 
         const syncedNote: Sketchnote = { ...remote.sketchnote, pageCount };
+        if (syncedNote.notebookId && !knownNotebookIds.has(syncedNote.notebookId)) {
+          delete syncedNote.notebookId;
+        }
         await store.putSyncedSketchnote(syncedNote, fileBlob, thumbnail);
         localNoteById.set(syncedNote.id, syncedNote);
         summary.sketchnotesPulled++;
@@ -503,7 +600,7 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
     }
   }
 
-  // 5. Two-way snipped icon sync (newest updatedAt wins).
+  // 6. Two-way snipped icon sync (newest updatedAt wins).
   onProgress?.("Syncing snipped icons…");
   const allIconIds = new Set<string>([
     ...localIconById.keys(),
@@ -558,7 +655,7 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
     }
   }
 
-  // 6. Save updated manifest to OneDrive.
+  // 7. Save updated manifest to OneDrive.
   onProgress?.("Saving sync manifest…");
   manifest.updatedAt = new Date().toISOString();
   await uploadFileByPath(
