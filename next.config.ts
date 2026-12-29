@@ -1,6 +1,48 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import type { NextConfig } from "next";
 
+type BuildInfo = {
+  name: string;
+  version: string;
+  builtAt: string;
+  commit: string;
+};
+
+function loadBuildInfo(): BuildInfo {
+  const file = path.join(process.cwd(), ".build-info.json");
+  try {
+    if (existsSync(file)) {
+      const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<BuildInfo>;
+      if (parsed.name && parsed.version && parsed.builtAt && parsed.commit) {
+        return {
+          name: parsed.name,
+          version: parsed.version,
+          builtAt: parsed.builtAt,
+          commit: parsed.commit,
+        };
+      }
+    }
+  } catch {
+    // Fall through to a development stamp when the build script has not run yet.
+  }
+  return {
+    name: "Sketchnote Library",
+    version: "1.0.0",
+    builtAt: "",
+    commit: "dev",
+  };
+}
+
+const buildInfo = loadBuildInfo();
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_NAME: buildInfo.name,
+    NEXT_PUBLIC_APP_VERSION: buildInfo.version,
+    NEXT_PUBLIC_APP_BUILT_AT: buildInfo.builtAt,
+    NEXT_PUBLIC_APP_COMMIT: buildInfo.commit,
+  },
   async headers() {
     return [
       {
@@ -10,6 +52,19 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
           { key: "Service-Worker-Allowed", value: "/" },
         ],
+      },
+      {
+        // The live build stamp must never be stored by the browser or a CDN.
+        source: "/version.json",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/json; charset=utf-8" },
+        ],
+      },
+      {
+        // pdf.js worker files keep the same names across deploys, so they must revalidate.
+        source: "/pdfjs/:path*",
+        headers: [{ key: "Cache-Control", value: "no-cache, must-revalidate" }],
       },
       {
         source: "/manifest.webmanifest",

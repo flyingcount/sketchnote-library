@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Download, Printer, RotateCcw, Search, Shapes, X } from "lucide-react";
+import { AboutCard } from "./about-card";
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import {
@@ -623,6 +624,9 @@ export function CheatSheetApp() {
           </div>
         )}
       </main>
+      <div className="no-print mx-auto max-w-7xl px-4 pb-8 sm:px-6">
+        <AboutCard />
+      </div>
     </div>
   );
 }

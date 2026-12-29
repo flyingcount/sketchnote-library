@@ -54,8 +54,9 @@ Layers:
 ### PWA
 - `public/manifest.webmanifest`, icons 192/512, maskable 192/512, Apple touch icon 180.
 - iOS meta tags (`apple-mobile-web-app-capable`, `apple-mobile-web-app-title`, theme colour).
-- `public/sw.js` caches the app shell, the viewer page, pdf.js worker, and static assets; offline indicator when the device is offline.
-- Tap-by-tap install instructions for iPad/iPhone, Android, and desktop in the README.
+- `public/sw.js` caches the app shell, the viewer page, pdf.js worker, and static assets; offline indicator when the device is offline. It never caches `/version.json`. Unhashed pdf.js files are fetched network-first.
+- The Library **About** card shows the app name, `package.json` version, build time, and short commit. **Check for updates** and the **A newer version is available — Reload** banner activate a waiting service worker, clear stale caches, and reload.
+- Tap-by-tap install instructions for iPad/iPhone, Android, and desktop in the README, plus how to see the version and force an update.
 
 ## 4. Phase 2: Icon Sniper and Icon Palette (shipped)
 

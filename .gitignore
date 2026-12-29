@@ -39,3 +39,7 @@ next-env.d.ts
 
 # tesseract.js worker, WASM core, and English model copied by scripts/copy-ocr-assets.mjs
 /public/ocr/
+
+# Build stamp written by scripts/write-build-info.mjs
+/public/version.json
+/.build-info.json

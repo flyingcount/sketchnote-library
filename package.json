@@ -1,6 +1,6 @@
 {
   "name": "sketchnote-library",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -9,10 +9,10 @@
     "start": "next start -p 43210",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "pretest": "node scripts/copy-pdfjs-assets.mjs",
+    "pretest": "node scripts/write-build-info.mjs && node scripts/copy-pdfjs-assets.mjs",
     "test": "vitest run",
-    "prebuild": "node scripts/copy-pdfjs-assets.mjs && node scripts/copy-ocr-assets.mjs",
-    "predev": "node scripts/copy-pdfjs-assets.mjs && node scripts/copy-ocr-assets.mjs"
+    "prebuild": "node scripts/write-build-info.mjs && node scripts/copy-pdfjs-assets.mjs && node scripts/copy-ocr-assets.mjs",
+    "predev": "node scripts/write-build-info.mjs && node scripts/copy-pdfjs-assets.mjs && node scripts/copy-ocr-assets.mjs"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
