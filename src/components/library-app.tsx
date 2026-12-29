@@ -18,7 +18,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { AboutCard } from "./about-card";
+import { requestAboutDialog } from "./about-dialog";
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog, MetadataDialog } from "./metadata-form";
@@ -520,7 +520,7 @@ export function LibraryApp() {
                 className="tap flex w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-paper-deep"
                 onClick={() => {
                   setMenuOpen(false);
-                  document.getElementById("about-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  requestAboutDialog();
                 }}
               >
                 About this app
@@ -967,9 +967,6 @@ export function LibraryApp() {
         />
       )}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onSaved={(saved) => void onScansSaved(saved)} />}
-      <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6">
-        <AboutCard />
-      </div>
     </div>
   );
 }

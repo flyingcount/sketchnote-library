@@ -1,4 +1,4 @@
-// Writes the public build stamp used by the About card and the never-cached
+// Writes the public build stamp used by the About dialog and the never-cached
 // version.json file. The running app compares its bundled stamp with the live
 // file so an installed iPad copy can tell that a newer deploy is available.
 import { execSync } from "node:child_process";

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Dumbbell, NotebookPen, Printer, Shapes } from "lucide-react";
+import { AboutButton } from "./about-dialog";
 
 /** Top navigation between Library, Icon Palette, Printable Cheat-sheets, and Practice. */
 export function SectionNav({ current }: { current: "library" | "palette" | "cheatsheet" | "practice" }) {
@@ -27,6 +28,7 @@ export function SectionNav({ current }: { current: "library" | "palette" | "chea
         <Dumbbell aria-hidden className="h-4 w-4 shrink-0" />
         <span>Practice</span>
       </Link>
+      <AboutButton className={item(false)} />
     </nav>
   );
 }
