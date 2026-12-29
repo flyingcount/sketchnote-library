@@ -38,7 +38,7 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **PaperCleanupSettings** | (Phase 2) Settings for paper-to-transparent removal, such as the shading-preservation strength. |
 | **CheatSheet** | (Phase 3) A printable A4 / Letter page of Palette icons. |
 | **Auto-sync** | (Phase 4A) Quiet OneDrive sync on open, on return to the app, and shortly after local library changes. Default on when connected. |
-| **Scan page** | (Phase 4B) Built-in camera scanner: photograph a paper page, straighten the four corners, clean the paper, and save a JPEG Sketchnote tagged `scan`. |
+| **Scan page** | (Phase 4B) Built-in camera scanner: photograph a paper page, straighten the four corners, clean the paper, and save a JPEG Sketchnote tagged `scan`. A batch of two or more pages can save as separate JPEG pages or as one PDF Sketchnote. |
 | **Notebook** | (Phase 4C) A named collection of Sketchnotes, such as Books, Meetings, Talks, or Music. A Sketchnote belongs to at most one Notebook; otherwise it is Unfiled. Stored in `notebooks`. |
 | **Ink recolour** | (Phase 4D) A non-destructive Palette preview and export tint (Original, Charcoal, Navy, Terracotta, White). The stored IconSnip PNG is never rewritten. Last choice is kept in `sketchnote-library.palette.ink.v1`. |
 | **Icon SVG** | (Phase 4D) A PowerPoint-ready vector tracing of an IconSnip, generated on demand from the master PNG. Paths use a tight `viewBox` and a single fill; no embedded raster. |
