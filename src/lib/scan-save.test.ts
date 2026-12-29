@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { luminance, type PixelBuffer } from "./snip-cleanup";
-import { nextScanPageNumber, outputSizeForScan, processScanBuffer, scanFileName, scanTitle } from "./scan-save";
+import {
+  canChooseCombinedScanSave,
+  combinedScanFileName,
+  combinedScanTitle,
+  defaultScanSaveMode,
+  defaultScanSaveNotebookId,
+  nextScanPageNumber,
+  offersCombinedScanSave,
+  outputSizeForScan,
+  processScanBuffer,
+  resolveCombinedScanTitle,
+  resolveScanSaveMode,
+  scanFileName,
+  scanTitle,
+} from "./scan-save";
 
 describe("scan titles", () => {
   it("names pages Scan YYYY-MM-DD (n)", () => {
@@ -12,6 +26,74 @@ describe("scan titles", () => {
   it("continues numbering from titles already in the library", () => {
     expect(nextScanPageNumber(["Meeting notes", "Scan 2026-12-28 (1)", "Scan 2026-12-28 (2)"], "2026-12-28")).toBe(3);
     expect(nextScanPageNumber(["Scan 2026-12-27 (9)"], "2026-12-28")).toBe(1);
+  });
+
+  it("ignores a combined title Scan YYYY-MM-DD and still continues Scan YYYY-MM-DD (n)", () => {
+    expect(nextScanPageNumber(["Scan 2026-12-28"], "2026-12-28")).toBe(1);
+    expect(
+      nextScanPageNumber(["Scan 2026-12-28", "Scan 2026-12-28 (1)", "Scan 2026-12-28 (2)"], "2026-12-28"),
+    ).toBe(3);
+  });
+});
+
+describe("combined scan titles and file names", () => {
+  it("defaults the combined title to Scan YYYY-MM-DD", () => {
+    expect(combinedScanTitle("2026-12-28")).toBe("Scan 2026-12-28");
+  });
+
+  it("keeps a trimmed user title and falls back when the field is blank", () => {
+    expect(resolveCombinedScanTitle("  Talk notes  ", "2026-12-28")).toBe("Talk notes");
+    expect(resolveCombinedScanTitle("", "2026-12-28")).toBe("Scan 2026-12-28");
+    expect(resolveCombinedScanTitle("   ", "2026-12-28")).toBe("Scan 2026-12-28");
+    expect(resolveCombinedScanTitle(null, "2026-12-28")).toBe("Scan 2026-12-28");
+  });
+
+  it("names the PDF from the date and de-duplicates with -2", () => {
+    expect(combinedScanFileName("2026-12-28")).toBe("scan-2026-12-28.pdf");
+    expect(combinedScanFileName("2026-12-28", ["scan-2026-12-28-1.jpg", "notes.pdf"])).toBe("scan-2026-12-28.pdf");
+    expect(combinedScanFileName("2026-12-28", ["scan-2026-12-28.pdf"])).toBe("scan-2026-12-28-2.pdf");
+    expect(combinedScanFileName("2026-12-28", ["scan-2026-12-28.pdf", "scan-2026-12-28-2.pdf"])).toBe(
+      "scan-2026-12-28-3.pdf",
+    );
+  });
+});
+
+describe("scan save mode", () => {
+  it("never offers the combined choice for one page and offers it for two pages", () => {
+    expect(offersCombinedScanSave(1)).toBe(false);
+    expect(offersCombinedScanSave(0)).toBe(false);
+    expect(offersCombinedScanSave(2)).toBe(true);
+    expect(offersCombinedScanSave(3)).toBe(true);
+    expect(defaultScanSaveMode()).toBe("separate");
+  });
+
+  it("keeps a one-page save on separate pages and lets a batch pick combined", () => {
+    expect(resolveScanSaveMode(1, "combined")).toBe("separate");
+    expect(resolveScanSaveMode(2, "combined")).toBe("combined");
+    expect(resolveScanSaveMode(2, "separate")).toBe("separate");
+    expect(resolveScanSaveMode(2, null)).toBe("separate");
+  });
+
+  it("stays on separate pages after a partial JPEG save from this batch", () => {
+    expect(canChooseCombinedScanSave(3, 0)).toBe(true);
+    expect(canChooseCombinedScanSave(3, 1)).toBe(false);
+    expect(resolveScanSaveMode(3, "combined", 1)).toBe("separate");
+  });
+});
+
+describe("default scan notebook", () => {
+  const notebooks = [{ id: "nb-talks" }, { id: "nb-books" }];
+
+  it("uses a notebook filter id when that notebook still exists", () => {
+    expect(defaultScanSaveNotebookId("nb-talks", notebooks)).toBe("nb-talks");
+  });
+
+  it("turns all, unfiled, and unknown ids into Unfiled", () => {
+    expect(defaultScanSaveNotebookId("all", notebooks)).toBeUndefined();
+    expect(defaultScanSaveNotebookId("unfiled", notebooks)).toBeUndefined();
+    expect(defaultScanSaveNotebookId("nb-missing", notebooks)).toBeUndefined();
+    expect(defaultScanSaveNotebookId("nb-talks", [])).toBeUndefined();
+    expect(defaultScanSaveNotebookId(undefined, notebooks)).toBeUndefined();
   });
 });
 
