@@ -357,6 +357,160 @@ describe("notebooks and IndexedDB v2", () => {
     expect(notebook?.color).toBe("#1e3a5f");
   });
 
+  it("files a new sketchnote in the same add() write when notebookId names a living notebook", async () => {
+    expect(DB_VERSION).toBe(2);
+    const now = "2026-12-28T10:00:00.000Z";
+    await store.putNotebook({
+      id: "nb-scan",
+      name: "Scans",
+      order: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const added = await store.add({
+      file: pdfBlob(),
+      thumbnail: null,
+      fileName: "scan.pdf",
+      mimeType: "application/pdf",
+      pageCount: 3,
+      title: "Scan 2026-12-28",
+      tags: ["scan"],
+      notebookId: "  nb-scan  ",
+    });
+    expect(added.notebookId).toBe("nb-scan");
+    expect(added.createdAt).toBe(added.updatedAt);
+    expect((await store.get(added.id))?.notebookId).toBe("nb-scan");
+    expect((await store.list())[0]?.notebookId).toBe("nb-scan");
+    const db = await openRaw();
+    expect(db.version).toBe(2);
+    const stored = await new Promise<unknown>((resolve, reject) => {
+      const tx = db.transaction(STORES.sketchnotes, "readonly");
+      const req = tx.objectStore(STORES.sketchnotes).get(added.id);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    expect(stored).toMatchObject({ id: added.id, notebookId: "nb-scan" });
+  });
+
+  it("keeps a new sketchnote Unfiled when notebookId is empty or unknown", async () => {
+    await store.putNotebook({
+      id: "nb-live",
+      name: "Live",
+      order: 1,
+      createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T10:00:00.000Z",
+    });
+    const omitted = await store.add({
+      file: pdfBlob("omit"),
+      thumbnail: null,
+      fileName: "omit.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+    });
+    const empty = await store.add({
+      file: pdfBlob("empty"),
+      thumbnail: null,
+      fileName: "empty.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+      notebookId: "   ",
+    });
+    const none = await store.add({
+      file: pdfBlob("none"),
+      thumbnail: null,
+      fileName: "none.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+      notebookId: null,
+    });
+    const unknown = await store.add({
+      file: pdfBlob("unknown"),
+      thumbnail: null,
+      fileName: "unknown.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+      notebookId: "nb-missing",
+    });
+    for (const note of [omitted, empty, none, unknown]) {
+      expect(note.notebookId).toBeUndefined();
+      expect((await store.get(note.id))?.notebookId).toBeUndefined();
+    }
+    expect((await store.getNotebook("nb-live"))?.name).toBe("Live");
+    expect(DB_VERSION).toBe(2);
+  });
+
+  it("reads v2 sketchnotes stored without notebookId and still adds when the new input field is omitted", async () => {
+    await new Promise<void>((resolve, reject) => {
+      const req = factory.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        db.createObjectStore(STORES.sketchnotes, { keyPath: "id" });
+        db.createObjectStore(STORES.files, { keyPath: "id" });
+        db.createObjectStore(STORES.thumbnails, { keyPath: "id" });
+        const icons = db.createObjectStore(STORES.snippedIcons, { keyPath: "id" });
+        icons.createIndex("sketchnoteId", "sketchnoteId", { unique: false });
+        db.createObjectStore(STORES.notebooks, { keyPath: "id" });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction([STORES.sketchnotes, STORES.files, STORES.notebooks], "readwrite");
+        tx.objectStore(STORES.sketchnotes).put({
+          id: "v2-note",
+          title: "Kept from v2",
+          date: "2026-12-01",
+          source: "",
+          tags: ["legacy"],
+          notes: "",
+          pageCount: 1,
+          mimeType: "application/pdf",
+          fileName: "legacy-v2.pdf",
+          fileSize: 8,
+          kind: "pdf",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          updatedAt: "2026-12-01T00:00:00.000Z",
+        });
+        tx.objectStore(STORES.files).put({ id: "v2-note", blob: pdfBlob("v2-bytes") });
+        tx.objectStore(STORES.notebooks).put({
+          id: "nb-v2",
+          name: "Existing",
+          order: 1,
+          createdAt: "2026-12-01T00:00:00.000Z",
+          updatedAt: "2026-12-01T00:00:00.000Z",
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+
+    const opened = new IndexedDbSketchnoteStore(factory);
+    const existing = await opened.get("v2-note");
+    expect(existing?.title).toBe("Kept from v2");
+    expect(existing?.notebookId).toBeUndefined();
+    expect(await (await opened.getFile("v2-note"))!.text()).toBe("v2-bytes");
+
+    const added = await opened.add({
+      file: pdfBlob("fresh"),
+      thumbnail: null,
+      fileName: "fresh.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+    });
+    expect(added.notebookId).toBeUndefined();
+    const listed = await opened.list();
+    expect(listed.map((note) => note.id).sort()).toEqual([added.id, "v2-note"].sort());
+    expect(listed.find((note) => note.id === "v2-note")?.notebookId).toBeUndefined();
+    expect(listed.find((note) => note.id === added.id)?.notebookId).toBeUndefined();
+    expect((await opened.getNotebook("nb-v2"))?.name).toBe("Existing");
+    const db = await openRaw();
+    expect(db.version).toBe(2);
+    db.close();
+  });
+
   it("imports a v1 backup and round-trips notebooks, dropping unknown notebook ids", async () => {
     const v1 = {
       format: "sketchnote-library-backup",

@@ -38,6 +38,8 @@ export interface SketchnoteInput {
   source?: string;
   tags?: string[] | string;
   notes?: string;
+  /** File the new sketchnote into this notebook. Empty or unknown ids stay Unfiled. */
+  notebookId?: string | null;
 }
 
 export interface BackupEntry {
@@ -494,6 +496,8 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
       createdAt: now,
       updatedAt: now,
     };
+    const notebookId = coerceNotebookId(input.notebookId);
+    if (notebookId && (await this.getNotebook(notebookId))) note.notebookId = notebookId;
     const db = await this.open();
     const tx = db.transaction([STORES.sketchnotes, STORES.files, STORES.thumbnails], "readwrite");
     tx.objectStore(STORES.sketchnotes).put(note);
