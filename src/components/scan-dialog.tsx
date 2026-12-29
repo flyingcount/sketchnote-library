@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, RotateCw, X } from "lucide-react";
-import { validateUpload } from "@/lib/files";
+import { readBlobArrayBuffer, readBlobBytes } from "@/lib/blob-bytes";
+import { MAX_UPLOAD_BYTES, validateUpload } from "@/lib/files";
+import { sortNotebooks } from "@/lib/library";
 import { emitLibraryChange } from "@/lib/library-events";
-import { prepareUpload } from "@/lib/pdf";
+import { openPdf, prepareUpload } from "@/lib/pdf";
 import {
   blobToScanBuffer,
   bufferToJpegBlob,
@@ -15,7 +17,24 @@ import {
   videoFrameToBuffer,
 } from "@/lib/scan-capture";
 import { detectDocumentQuadOrFallback } from "@/lib/scan-detect";
-import { processScanBuffer, SCAN_TAG, nextScanPageNumber, scanDate, scanFileName, scanTitle } from "@/lib/scan-save";
+import { buildJpegPdf } from "@/lib/scan-pdf";
+import {
+  canChooseCombinedScanSave,
+  combinedScanFileName,
+  combinedScanTitle,
+  defaultScanSaveMode,
+  defaultScanSaveNotebookId,
+  offersCombinedScanSave,
+  processScanBuffer,
+  resolveCombinedScanTitle,
+  resolveScanSaveMode,
+  SCAN_TAG,
+  nextScanPageNumber,
+  scanDate,
+  scanFileName,
+  scanTitle,
+  type ScanSaveMode,
+} from "@/lib/scan-save";
 import {
   beginScanGeneration,
   createSaveLock,
@@ -41,9 +60,9 @@ import {
 } from "@/lib/scan-warp";
 import { getStore } from "@/lib/storage";
 import type { PixelBuffer } from "@/lib/snip-cleanup";
-import type { Sketchnote } from "@/lib/types";
+import type { Notebook, Sketchnote } from "@/lib/types";
 
-type Step = "capture" | "review";
+type Step = "capture" | "review" | "save";
 
 interface ReviewPage {
   buffer: PixelBuffer;
@@ -59,10 +78,16 @@ const CORNER_LABEL: Record<CornerName, string> = {
 };
 
 const PREVIEW_EDGE = 900;
+const COMBINED_TOO_LARGE =
+  "This batch is too large to save as one file. Save as separate pages still works.";
 
 export interface ScanDialogProps {
   onClose: () => void;
   onSaved: (notes: Sketchnote[]) => void;
+  /** Notebooks for the batch save select. Empty until the library passes them. */
+  notebooks?: Notebook[];
+  /** Library notebook filter, or a notebook id. Defaults to Unfiled when omitted. */
+  defaultNotebookId?: string | null;
 }
 
 function previewBuffer(src: PixelBuffer, quad: Quad, paperBoost: boolean): PixelBuffer {
@@ -76,7 +101,11 @@ function previewBuffer(src: PixelBuffer, quad: Quad, paperBoost: boolean): Pixel
   return processScanBuffer(buffer, scaled, paperBoost);
 }
 
-export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
+function chosenNotebookId(selected: string, notebooks: Notebook[]): string | undefined {
+  return defaultScanSaveNotebookId(selected || undefined, notebooks);
+}
+
+export function ScanDialog({ onClose, onSaved, notebooks = [], defaultNotebookId }: ScanDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -97,6 +126,12 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
   const [activeCorner, setActiveCorner] = useState<CornerName>("tl");
   const [batch, setBatch] = useState<ReviewPage[]>([]);
   const [saving, setSaving] = useState(false);
+  const [saveReturnStep, setSaveReturnStep] = useState<"capture" | "review">("review");
+  const [saveMode, setSaveMode] = useState<ScanSaveMode>(defaultScanSaveMode());
+  const [combinedTitle, setCombinedTitle] = useState("");
+  const [saveNotebookId, setSaveNotebookId] = useState("");
+  const [savePageCount, setSavePageCount] = useState(0);
+  const [savedPageCount, setSavedPageCount] = useState(0);
   const dragRef = useRef<CornerDrag | null>(null);
   const generationRef = useRef(0);
   const saveLockRef = useRef(createSaveLock());
@@ -106,6 +141,7 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
   const savedPageIndexesRef = useRef<number[]>([]);
   const savePagesRef = useRef<ReviewPage[] | null>(null);
   const savedNotesRef = useRef<Sketchnote[]>([]);
+  const saveDateRef = useRef(scanDate());
 
   const bumpGeneration = () => {
     generationRef.current = beginScanGeneration(generationRef.current);
@@ -320,14 +356,171 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
     setStatus("Point the camera at a paper page, or choose a photo.");
   };
 
+  const collectSavePages = (): ReviewPage[] => {
+    if (savePagesRef.current) return savePagesRef.current;
+    const pages = [...batch];
+    const current = currentPage();
+    if (current) pages.push(current);
+    return pages;
+  };
+
+  const openSaveStep = () => {
+    if (scanUiLocked(savingRef.current) || saveLockRef.current.isLocked()) return;
+    const pages = collectSavePages();
+    if (pages.length === 0) return;
+    savePagesRef.current = pages;
+    const date = scanDate();
+    saveDateRef.current = date;
+    const savedCount = savedPageIndexesRef.current.length;
+    setSavePageCount(pages.length);
+    setSaveMode(resolveScanSaveMode(pages.length, defaultScanSaveMode(), savedCount));
+    setCombinedTitle(combinedScanTitle(date));
+    setSaveNotebookId(defaultScanSaveNotebookId(defaultNotebookId, notebooks) ?? "");
+    setSaveReturnStep(step === "review" ? "review" : "capture");
+    setError(null);
+    setStep("save");
+    setStatus("Choose how to save these pages.");
+  };
+
+  const backFromSave = () => {
+    if (scanUiLocked(savingRef.current) || saveLockRef.current.isLocked()) return;
+    if (savedPageIndexesRef.current.length > 0) return;
+    savePagesRef.current = null;
+    setError(null);
+    setStep(saveReturnStep);
+    setStatus(
+      saveReturnStep === "review"
+        ? "Drag the four corners onto the page, then save."
+        : batch.length > 0
+          ? `${batch.length} page${batch.length === 1 ? "" : "s"} ready to save.`
+          : "Point the camera at a paper page, or choose a photo.",
+    );
+  };
+
+  const requestSave = () => {
+    const pages = collectSavePages();
+    if (pages.length === 0) return;
+    if ((offersCombinedScanSave(pages.length) || savedPageIndexesRef.current.length > 0) && step !== "save") {
+      openSaveStep();
+      return;
+    }
+    void save();
+  };
+
+  const saveSeparatePages = async (pages: ReviewPage[], notebookId: string | undefined) => {
+    const store = getStore();
+    const existing = await store.list();
+    const date = saveDateRef.current;
+    let pageNumber = nextScanPageNumber(
+      existing.map((note) => note.title),
+      date,
+    );
+    for (const index of unsavedPageIndexes(pages.length, savedPageIndexesRef.current)) {
+      const page = pages[index];
+      const processed = processScanBuffer(page.buffer, page.quad, page.paperBoost);
+      const blob = await bufferToJpegBlob(processed);
+      const fileName = scanFileName(date, pageNumber);
+      const file = new File([blob], fileName, { type: "image/jpeg" });
+      const check = await validateUpload(file);
+      if (!check.ok) throw new Error(`The scanned page ${check.reason}.`);
+      let thumbnail: Blob | null = null;
+      try {
+        thumbnail = (await prepareUpload(file, check.mimeType)).thumbnail;
+      } catch {
+        thumbnail = null;
+      }
+      const created = await store.add({
+        file,
+        thumbnail,
+        fileName,
+        mimeType: check.mimeType,
+        pageCount: 1,
+        title: scanTitle(date, pageNumber),
+        date,
+        tags: [SCAN_TAG],
+        ...(notebookId ? { notebookId } : {}),
+      });
+      savedNotesRef.current = [...savedNotesRef.current, created];
+      savedPageIndexesRef.current = markPageSaved(savedPageIndexesRef.current, index);
+      setSavedPageCount(savedPageIndexesRef.current.length);
+      pageNumber++;
+    }
+  };
+
+  const readPreparedPdf = async (file: File): Promise<{ thumbnail: Blob | null; pageCount: number }> => {
+    try {
+      return await prepareUpload(file, "application/pdf");
+    } catch {
+      const doc = await openPdf(await readBlobArrayBuffer(file));
+      try {
+        return { thumbnail: null, pageCount: doc.numPages };
+      } finally {
+        await doc.loadingTask.destroy();
+      }
+    }
+  };
+
+  const saveCombinedPdf = async (pages: ReviewPage[], notebookId: string | undefined) => {
+    const store = getStore();
+    const existing = await store.list();
+    const date = saveDateRef.current;
+    const jpegs: Uint8Array[] = [];
+    for (let index = 0; index < pages.length; index++) {
+      setStatus(`Saving page ${index + 1} of ${pages.length}…`);
+      const page = pages[index];
+      const processed = processScanBuffer(page.buffer, page.quad, page.paperBoost);
+      const blob = await bufferToJpegBlob(processed);
+      jpegs.push(await readBlobBytes(blob));
+    }
+    setStatus("Building the PDF…");
+    const pdfBytes = buildJpegPdf(jpegs);
+    jpegs.length = 0;
+    const fileName = combinedScanFileName(
+      date,
+      existing.map((note) => note.fileName),
+    );
+    const file = new File(
+      [pdfBytes.buffer.slice(pdfBytes.byteOffset, pdfBytes.byteOffset + pdfBytes.byteLength) as ArrayBuffer],
+      fileName,
+      { type: "application/pdf" },
+    );
+    if (file.size > MAX_UPLOAD_BYTES) throw new Error(COMBINED_TOO_LARGE);
+    const check = await validateUpload(file);
+    if (!check.ok) {
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error(COMBINED_TOO_LARGE);
+      throw new Error(`The combined scan ${check.reason}.`);
+    }
+    if (check.mimeType !== "application/pdf") {
+      throw new Error("The combined scan is not a PDF.");
+    }
+    let prepared: { thumbnail: Blob | null; pageCount: number };
+    try {
+      prepared = await readPreparedPdf(file);
+    } catch {
+      throw new Error("The generated PDF could not be opened.");
+    }
+    if (prepared.pageCount !== pages.length) {
+      throw new Error("The generated PDF did not include every scanned page.");
+    }
+    const created = await store.add({
+      file,
+      thumbnail: prepared.thumbnail,
+      fileName,
+      mimeType: check.mimeType,
+      pageCount: prepared.pageCount,
+      title: resolveCombinedScanTitle(combinedTitle, date),
+      date,
+      tags: [SCAN_TAG],
+      ...(notebookId ? { notebookId } : {}),
+    });
+    savedNotesRef.current = [created];
+  };
+
   const save = async () => {
     if (!saveLockRef.current.tryAcquire()) return;
     savingRef.current = true;
     if (!savePagesRef.current) {
-      const pages = [...batch];
-      const current = currentPage();
-      if (current) pages.push(current);
-      savePagesRef.current = pages;
+      savePagesRef.current = collectSavePages();
     }
     const pages = savePagesRef.current;
     if (pages.length === 0) {
@@ -335,51 +528,35 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
       savingRef.current = false;
       return;
     }
+    const savedCount = savedPageIndexesRef.current.length;
+    const mode = resolveScanSaveMode(pages.length, saveMode, savedCount);
+    const notebookId =
+      offersCombinedScanSave(pages.length) || savedCount > 0
+        ? chosenNotebookId(saveNotebookId, notebooks)
+        : undefined;
+    if (!offersCombinedScanSave(pages.length) && savedCount === 0) {
+      saveDateRef.current = scanDate();
+    }
     setSaving(true);
     setError(null);
-    setStatus(`Saving ${pages.length} page${pages.length === 1 ? "" : "s"}…`);
+    setStatus(
+      mode === "combined"
+        ? `Saving ${pages.length} pages as one sketchnote…`
+        : `Saving ${pages.length} page${pages.length === 1 ? "" : "s"}…`,
+    );
     try {
-      const store = getStore();
-      const existing = await store.list();
-      const date = scanDate();
-      let pageNumber = nextScanPageNumber(
-        existing.map((note) => note.title),
-        date,
-      );
-      for (const index of unsavedPageIndexes(pages.length, savedPageIndexesRef.current)) {
-        const page = pages[index];
-        const processed = processScanBuffer(page.buffer, page.quad, page.paperBoost);
-        const blob = await bufferToJpegBlob(processed);
-        const fileName = scanFileName(date, pageNumber);
-        const file = new File([blob], fileName, { type: "image/jpeg" });
-        const check = await validateUpload(file);
-        if (!check.ok) throw new Error(`The scanned page ${check.reason}.`);
-        let thumbnail: Blob | null = null;
-        try {
-          thumbnail = (await prepareUpload(file, check.mimeType)).thumbnail;
-        } catch {
-          thumbnail = null;
-        }
-        const created = await store.add({
-          file,
-          thumbnail,
-          fileName,
-          mimeType: check.mimeType,
-          pageCount: 1,
-          title: scanTitle(date, pageNumber),
-          date,
-          tags: [SCAN_TAG],
-        });
-        savedNotesRef.current = [...savedNotesRef.current, created];
-        savedPageIndexesRef.current = markPageSaved(savedPageIndexesRef.current, index);
-        pageNumber++;
+      if (mode === "combined") {
+        await saveCombinedPdf(pages, notebookId);
+      } else {
+        await saveSeparatePages(pages, notebookId);
       }
+      const store = getStore();
       void store.requestPersistence?.();
       emitLibraryChange("add");
       stopCamera();
       onSaved(savedNotesRef.current);
     } catch (err) {
-      if (savedNotesRef.current.length > 0) emitLibraryChange("add");
+      if (savedNotesRef.current.length > 0 && mode !== "combined") emitLibraryChange("add");
       setError(err instanceof Error ? err.message : "Could not save the scan.");
       setSaving(false);
       savingRef.current = false;
@@ -389,6 +566,10 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
   };
 
   const pageCount = batch.length + (step === "review" ? 1 : 0);
+  const canChooseCombined = canChooseCombinedScanSave(savePageCount, savedPageCount);
+  const confirmIsCombined = saveMode === "combined" && canChooseCombined;
+  const inputClass =
+    "tap w-full rounded-xl border border-line bg-card px-3 py-2 text-base text-ink placeholder:text-ink-faint";
 
   return (
     <dialog
@@ -398,6 +579,10 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
       onCancel={(e) => {
         e.preventDefault();
         if (scanUiLocked(savingRef.current) || saveLockRef.current.isLocked()) return;
+        if (step === "save") {
+          backFromSave();
+          return;
+        }
         close();
       }}
       className="m-0 h-[100dvh] max-h-[100dvh] w-screen max-w-none bg-paper p-0 text-ink backdrop:bg-black/50 sm:m-auto sm:h-auto sm:max-h-[94dvh] sm:w-[min(96vw,56rem)] sm:rounded-2xl sm:border sm:border-line sm:shadow-2xl"
@@ -406,7 +591,7 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
       <div className="flex h-full max-h-[100dvh] flex-col sm:max-h-[94dvh]">
         <div className="flex items-center justify-between gap-2 border-b border-line bg-card px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <h2 id="scan-dialog-title" className="text-lg font-semibold">
-            Scan page
+            {step === "save" ? "Save pages" : "Scan page"}
           </h2>
           <button
             type="button"
@@ -541,6 +726,89 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
               </div>
             </div>
           )}
+
+          {step === "save" && (
+            <div className="space-y-4" data-testid="scan-save-step">
+              <p className="text-sm text-ink-soft">
+                {savePageCount} pages ready. Choose whether each page stays its own sketchnote or they become one PDF.
+              </p>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium text-ink-soft">How to save</legend>
+                <div role="radiogroup" aria-label="How to save these pages" className="space-y-2">
+                  <label className="tap flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-card px-3 py-2">
+                    <input
+                      type="radio"
+                      name="scan-save-mode"
+                      value="separate"
+                      checked={saveMode === "separate" || !canChooseCombined}
+                      disabled={saving}
+                      onChange={() => setSaveMode("separate")}
+                      data-testid="scan-save-mode-separate"
+                    />
+                    <span>Save as separate pages</span>
+                  </label>
+                  <label
+                    className={`tap flex items-center gap-3 rounded-xl border border-line bg-card px-3 py-2 ${
+                      canChooseCombined ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="scan-save-mode"
+                      value="combined"
+                      checked={confirmIsCombined}
+                      disabled={saving || !canChooseCombined}
+                      onChange={() => setSaveMode("combined")}
+                      data-testid="scan-save-mode-combined"
+                    />
+                    <span>Save as one sketchnote</span>
+                  </label>
+                </div>
+              </fieldset>
+              {!canChooseCombined && savedPageCount > 0 && (
+                <p className="text-sm text-ink-soft">
+                  Some pages from this batch are already saved. The rest will stay separate pages.
+                </p>
+              )}
+              {confirmIsCombined && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-ink-soft" htmlFor="scan-combined-title">
+                    Title
+                  </label>
+                  <input
+                    id="scan-combined-title"
+                    className={inputClass}
+                    value={combinedTitle}
+                    disabled={saving}
+                    autoComplete="off"
+                    onChange={(e) => setCombinedTitle(e.target.value)}
+                    data-testid="scan-combined-title"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-sm font-medium text-ink-soft" htmlFor="scan-save-notebook">
+                  Notebook
+                </label>
+                <select
+                  id="scan-save-notebook"
+                  className={inputClass}
+                  value={saveNotebookId}
+                  disabled={saving}
+                  onChange={(e) => setSaveNotebookId(e.target.value)}
+                  data-testid="scan-save-notebook"
+                >
+                  <option value="">Unfiled</option>
+                  {sortNotebooks(notebooks).map((notebook) => (
+                    <option key={notebook.id} value={notebook.id}>
+                      {notebook.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-sm text-ink-soft">{status}</p>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-line bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -577,7 +845,7 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
                   type="button"
                   className="tap rounded-xl bg-accent px-4 font-semibold text-white hover:bg-accent-dark disabled:opacity-60"
                   disabled={saving}
-                  onClick={() => void save()}
+                  onClick={() => requestSave()}
                   data-testid="scan-save-batch"
                 >
                   Save {batch.length} page{batch.length === 1 ? "" : "s"}
@@ -629,10 +897,36 @@ export function ScanDialog({ onClose, onSaved }: ScanDialogProps) {
                 type="button"
                 className="tap ml-auto rounded-xl bg-accent px-4 font-semibold text-white hover:bg-accent-dark disabled:opacity-60"
                 disabled={saving}
-                onClick={() => void save()}
+                onClick={() => requestSave()}
                 data-testid="scan-save"
               >
                 {saving ? "Saving…" : pageCount > 1 ? `Save ${pageCount} pages` : "Save"}
+              </button>
+            </>
+          )}
+          {step === "save" && (
+            <>
+              <button
+                type="button"
+                className="tap rounded-xl border border-line px-3 font-medium hover:bg-paper-deep disabled:opacity-50"
+                onClick={backFromSave}
+                disabled={saving || savedPageCount > 0}
+                data-testid="scan-save-back"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                className="tap ml-auto rounded-xl bg-accent px-4 font-semibold text-white hover:bg-accent-dark disabled:opacity-60"
+                disabled={saving}
+                onClick={() => void save()}
+                data-testid="scan-save-confirm"
+              >
+                {saving
+                  ? "Saving…"
+                  : confirmIsCombined
+                    ? "Save as one sketchnote"
+                    : `Save ${savePageCount} pages`}
               </button>
             </>
           )}
