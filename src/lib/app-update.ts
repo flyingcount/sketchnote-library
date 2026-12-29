@@ -1,6 +1,6 @@
 /**
  * Service worker registration and the Reload path for installed iPad / iPhone apps.
- * Updates never reload on their own: the banner and About card wait for a tap.
+ * Updates never reload on their own: the banner and About dialog wait for a tap.
  */
 
 export const SKIP_WAITING_MESSAGE = { type: "SKIP_WAITING" } as const;

@@ -215,27 +215,28 @@ If you do not see **Add to Home Screen**, scroll further down the Share list and
 Use **About** when a phone, iPad, or computer looks older than another device, or after a fix has been published.
 
 1. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
-2. Tap **Library** in the top bar if you are not already on the library page.
-3. Tap **Backup** in the top bar, then tap **About this app**. You can also scroll to the bottom of the library page, to the card titled **About**.
-4. Read the four lines:
+2. Look at the top bar. You will see **Library**, **Palette**, **Cheat-sheets**, and **Practice**.
+3. Tap **About**. It is the button immediately to the right of **Practice**. On the library page you can also tap **Backup**, then **About this app**.
+4. A box opens. On a phone it slides up from the bottom. Read the four lines:
    - **App** — Sketchnote Library
    - **Version** — the version number of this copy
    - **Built** — the date and time this copy was made, shown in this device’s local time
    - **Commit** — a short code for that build
 5. To look for a newer copy, stay on Wi-Fi or mobile data and tap **Check for updates**.
 6. If a newer copy is ready, the app reloads onto it. Your sketchnotes stay on this device.
-7. If this device already has the newest copy, the card says **You're on the latest version.**
-8. If the device is offline, the card says to connect to Wi-Fi or mobile data. Connect, then tap **Check for updates** again.
+7. If this device already has the newest copy, the box says **You're on the latest version.**
+8. If the device is offline, the box says to connect to Wi-Fi or mobile data. Connect, then tap **Check for updates** again.
+9. Tap **Close**, or tap the dimmed area outside the box, to go back. On a computer you can also press Escape.
 
 If a banner near the bottom says **A newer version is available — Reload**, tap **Reload**. Checking for updates does not delete your library.
 
 ### If two devices show different versions
 
-1. On each device, open the library and look at **About**.
+1. On each device, open the library and tap **About** (immediately to the right of **Practice**).
 2. Compare **Version**, **Built**, and **Commit**. The older **Built** time is the older copy.
 3. On the older device, connect to Wi-Fi or mobile data.
 4. Tap **Check for updates**. If the banner appears, tap **Reload**.
-5. Open **About** again and check that **Version**, **Built**, and **Commit** now match the other device.
+5. Tap **About** again and check that **Version**, **Built**, and **Commit** now match the other device.
 
 ## Force an update on iPad, iPhone, Android, or PC
 
@@ -246,13 +247,13 @@ Use these steps when a new version has been published and this device still look
 1. Connect the iPad or iPhone to Wi-Fi or mobile data.
 2. Open Sketchnote Library from the Home Screen icon, or from Safari.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. If there is no banner, open **Library**, tap **Backup** → **About this app**, then tap **Check for updates**.
-5. After it reloads, open **About** again and check **Version**, **Built**, and **Commit**.
+4. If there is no banner, tap **About** (immediately to the right of **Practice**), then tap **Check for updates**.
+5. After it reloads, tap **About** again and check **Version**, **Built**, and **Commit**. Then tap **Close**.
 6. If it still looks old, close the app fully: swipe up from the bottom of the screen (or double-click the Home button), then swipe the Sketchnote Library card up and away.
 7. Open **Safari** (the blue compass icon).
 8. Go to the Sketchnote Library web address and wait until the library appears.
-9. Open **About** and tap **Check for updates**. Tap **Reload** if the banner appears.
-10. Close Safari. Open the **Sketchnotes** Home Screen icon and check **About** once more.
+9. Tap **About** and tap **Check for updates**. Tap **Reload** if the banner appears.
+10. Close Safari. Open the **Sketchnotes** Home Screen icon and tap **About** once more.
 
 These steps do not delete your sketchnotes.
 
@@ -261,8 +262,8 @@ These steps do not delete your sketchnotes.
 1. Connect to Wi-Fi or mobile data.
 2. Open Sketchnote Library from the Home Screen icon, or from Chrome.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. If there is no banner, open **Library**, tap **Backup** → **About this app**, then tap **Check for updates**.
-5. After it reloads, open **About** again and check the version.
+4. If there is no banner, tap **About** (immediately to the right of **Practice**), then tap **Check for updates**.
+5. After it reloads, tap **About** again and check the version. Then tap **Close**.
 6. If it still looks old, close the app fully from the recent-apps screen, then open it again and repeat steps 3 to 5.
 
 ### Desktop computer
@@ -270,9 +271,9 @@ These steps do not delete your sketchnotes.
 1. Connect to the internet.
 2. Open Sketchnote Library in the browser, or from the installed app icon.
 3. If a banner says **A newer version is available — Reload**, click **Reload**.
-4. If there is no banner, open **Library**, click **Backup** → **About this app**, then click **Check for updates**.
-5. After it reloads, open **About** again and check the version.
-6. If it still looks old, refresh the page (Ctrl+R on Windows, Command+R on a Mac), then check **About** once more.
+4. If there is no banner, click **About** (immediately to the right of **Practice**), then click **Check for updates**.
+5. After it reloads, click **About** again and check the version. Then click **Close**.
+6. If it still looks old, refresh the page (Ctrl+R on Windows, Command+R on a Mac), then click **About** once more.
 
 ### Android phone or tablet (Chrome)
 
