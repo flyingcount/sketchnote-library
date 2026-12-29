@@ -13,6 +13,7 @@ import {
   resolveCombinedScanTitle,
   resolveScanSaveMode,
   scanFileName,
+  scansSavedMessage,
   scanTitle,
 } from "./scan-save";
 
@@ -78,6 +79,24 @@ describe("scan save mode", () => {
     expect(canChooseCombinedScanSave(3, 0)).toBe(true);
     expect(canChooseCombinedScanSave(3, 1)).toBe(false);
     expect(resolveScanSaveMode(3, "combined", 1)).toBe("separate");
+  });
+});
+
+describe("scans saved message", () => {
+  it("says one sketchnote with N pages for a combined PDF", () => {
+    expect(scansSavedMessage([{ kind: "pdf", pageCount: 3 }])).toBe("Saved 1 sketchnote with 3 pages.");
+    expect(scansSavedMessage([{ kind: "pdf", pageCount: 2 }])).toBe("Saved 1 sketchnote with 2 pages.");
+  });
+
+  it("keeps the scanned-pages message for separate JPEG pages", () => {
+    expect(scansSavedMessage([{ kind: "image", pageCount: 1 }])).toBe("Saved 1 scanned page.");
+    expect(
+      scansSavedMessage([
+        { kind: "image", pageCount: 1 },
+        { kind: "image", pageCount: 1 },
+        { kind: "image", pageCount: 1 },
+      ]),
+    ).toBe("Saved 3 scanned pages.");
   });
 });
 

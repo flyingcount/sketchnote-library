@@ -46,6 +46,7 @@ import { resolveNotebookFilter } from "@/lib/notebook-links";
 import { suggestTagsFromOcr } from "@/lib/ocr";
 import { runOcrOnBlob } from "@/lib/ocr-client";
 import { ACCEPT_ATTRIBUTE, MAX_BACKUP_BYTES, validateUpload } from "@/lib/files";
+import { scansSavedMessage } from "@/lib/scan-save";
 import { prepareUpload } from "@/lib/pdf";
 import { skippedPdfMessage } from "@/lib/pdf-errors";
 import { backupFileName, getStore, newId } from "@/lib/storage";
@@ -343,7 +344,7 @@ export function LibraryApp() {
     async (saved: Sketchnote[]) => {
       setScanning(false);
       await reload();
-      setMessages([`Saved ${saved.length} scanned page${saved.length === 1 ? "" : "s"}.`]);
+      setMessages([scansSavedMessage(saved)]);
       if (saved.length > 0) {
         const libTags = tagCounts(await getStore().list()).map((t) => t.tag);
         void runOcrQueue(saved, libTags);
@@ -966,7 +967,14 @@ export function LibraryApp() {
           onClose={() => setDeleting(null)}
         />
       )}
-      {scanning && <ScanDialog onClose={() => setScanning(false)} onSaved={(saved) => void onScansSaved(saved)} />}
+      {scanning && (
+        <ScanDialog
+          notebooks={notebooks}
+          defaultNotebookId={notebookFilter}
+          onClose={() => setScanning(false)}
+          onSaved={(saved) => void onScansSaved(saved)}
+        />
+      )}
     </div>
   );
 }
