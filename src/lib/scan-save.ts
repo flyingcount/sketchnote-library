@@ -111,6 +111,19 @@ export function resolveScanSaveMode(
 }
 
 /**
+ * Library status after a scanner save. A combined PDF is one note whose
+ * `kind` is `"pdf"`; separate pages keep the JPEG count message.
+ */
+export function scansSavedMessage(saved: Array<{ kind: string; pageCount: number }>): string {
+  const note = saved[0];
+  if (saved.length === 1 && note?.kind === "pdf") {
+    const pages = Math.max(1, Math.floor(note.pageCount) || 1);
+    return `Saved 1 sketchnote with ${pages} pages.`;
+  }
+  return `Saved ${saved.length} scanned page${saved.length === 1 ? "" : "s"}.`;
+}
+
+/**
  * Notebook for a batch save. A library filter id is kept when that notebook
  * still exists; All, Unfiled, and unknown ids become Unfiled (`undefined`).
  */
