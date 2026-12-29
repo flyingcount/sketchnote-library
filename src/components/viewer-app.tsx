@@ -24,6 +24,7 @@ import { OfflineIndicator } from "./offline-indicator";
 import { OneDriveHeaderControls } from "./onedrive-header-controls";
 import { MetadataFields, patchFromValues, valuesFrom, type MetadataValues } from "./metadata-form";
 import { emitLibraryChange, onLibrarySyncComplete } from "@/lib/library-events";
+import { readBlobArrayBuffer } from "@/lib/blob-bytes";
 import { openPdf, pdfPageSize, renderPdfPage } from "@/lib/pdf";
 import { getStore } from "@/lib/storage";
 import { metadataDiffers, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
@@ -176,7 +177,7 @@ export function ViewerApp() {
         }
         setFileBlob(blob);
         if (found.kind === "pdf") {
-          doc = await openPdf(await blob.arrayBuffer());
+          doc = await openPdf(await readBlobArrayBuffer(blob));
           if (!active) {
             void doc.loadingTask.destroy();
             return;

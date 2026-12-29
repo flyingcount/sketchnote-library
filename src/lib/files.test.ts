@@ -31,5 +31,7 @@ describe("upload checks", () => {
     expect((await validateUpload(fake)).ok).toBe(false);
     const good = new File([new Uint8Array(pdf)], "scan.pdf", { type: "application/pdf" });
     expect(await validateUpload(good)).toEqual({ ok: true, mimeType: "application/pdf" });
+    const safariBlankType = new File([new Uint8Array(pdf)], "scan.pdf", { type: "" });
+    expect(await validateUpload(safariBlankType)).toEqual({ ok: true, mimeType: "application/pdf" });
   });
 });

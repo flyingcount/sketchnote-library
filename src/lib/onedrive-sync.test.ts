@@ -198,6 +198,36 @@ describe("onedrive-sync", () => {
     expect(manifest.icons[localIcon.id].icon.label).toBe("Lightbulb");
   });
 
+  it("logs and explains a PDF that pdf.js cannot open, instead of a generic skip", async () => {
+    const store = new IndexedDbSketchnoteStore(indexedDB, `sync-pdf-fail-${Math.random()}`);
+    const storage = memoryStorage();
+    const drive = createFakeOneDrive();
+    drive.inboxItems.set("inbox-pdf", {
+      id: "inbox-pdf",
+      name: "Sketchnote Library/ipad-scan.pdf",
+      bytes: PDF_BYTES,
+      eTag: "etag-pdf",
+    });
+
+    const summary = await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store,
+      prepareFile: async () => {
+        throw new TypeError("Promise.withResolvers is not a function");
+      },
+      fetchFn: drive.fetchFn,
+      storage,
+    });
+
+    expect(summary.inboxImported).toBe(0);
+    expect(summary.errors).toHaveLength(1);
+    expect(summary.errors[0]).toBe(
+      "Skipped “ipad-scan.pdf” because this iPad's Safari could not run the PDF reader.",
+    );
+    expect(await store.list()).toEqual([]);
+  });
+
   it("merges two devices with newest updatedAt winning and honours deletion tombstones", async () => {
     const drive = createFakeOneDrive();
     const storeA = new IndexedDbSketchnoteStore(indexedDB, `sync-dev-a-${Math.random()}`);

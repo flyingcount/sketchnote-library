@@ -48,7 +48,7 @@ describe("service worker", () => {
   const sw = readFileSync(pub("sw.js"), "utf8");
 
   it("precaches the shell, manifest, icons and pdf.js worker", () => {
-    for (const url of ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/pdfjs/pdf.worker.min.mjs"]) {
+    for (const url of ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/pdfjs/pdf.worker.min.mjs", "/pdfjs/pdf-polyfills.mjs", "/pdfjs/pdf.worker.impl.min.mjs"]) {
       expect(sw).toContain(`"${url}"`);
     }
     expect(existsSync(pub("offline.html"))).toBe(true);
@@ -63,6 +63,7 @@ describe("service worker", () => {
     expect(sw).toContain('url.pathname === "/cheatsheet"');
     expect(sw).toContain('url.pathname === "/practice"');
     expect(sw).toContain('path.startsWith("/ocr/")');
+    expect(sw).toContain('type.includes("text/html")');
   });
 
   it("only handles GET requests and skips API paths", () => {

@@ -44,6 +44,7 @@ import {
   type OneDriveSyncSummary,
 } from "@/lib/onedrive-sync";
 import { prepareUpload } from "@/lib/pdf";
+import { skippedPdfMessage } from "@/lib/pdf-errors";
 import { getStore } from "@/lib/storage";
 import type { Sketchnote } from "@/lib/types";
 import { useOptionalAutoSyncContext } from "./auto-sync-provider";
@@ -303,9 +304,9 @@ export function OneDriveDialog({
           let prepared: { thumbnail: Blob | null; pageCount: number } = { thumbnail: null, pageCount: 1 };
           try {
             prepared = await prepareUpload(checked.blob, checked.mimeType);
-          } catch {
+          } catch (err) {
             if (checked.mimeType === "application/pdf") {
-              problems.push(`“${item.name}” could not be read as a PDF.`);
+              problems.push(skippedPdfMessage(item.name, err));
               continue;
             }
           }

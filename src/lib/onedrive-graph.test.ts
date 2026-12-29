@@ -8,6 +8,8 @@ import {
   isSupportedSketchnoteName,
   listFolderChildren,
   uploadFileByPath,
+  downloadFileByPath,
+  downloadItemBlob,
 } from "./onedrive-graph";
 
 describe("onedrive-graph", () => {
@@ -135,5 +137,26 @@ describe("onedrive-graph", () => {
     expect(ranges.length).toBe(2);
     expect(ranges[0]).toBe(`bytes 0-3276799/${totalSize}`);
     expect(ranges[1]).toBe(`bytes 3276800-${totalSize - 1}/${totalSize}`);
+  });
+
+  it("rejects a Graph download that is HTML or empty instead of treating it as a PDF", async () => {
+    const htmlFetch = vi.fn(async () => {
+      return new Response("<!DOCTYPE html><html><body>Sign in</body></html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      });
+    }) as unknown as typeof fetch;
+    await expect(downloadItemBlob("tok", "item-1", htmlFetch)).rejects.toThrow(/web page instead of the file/);
+
+    const emptyFetch = vi.fn(async () => new Response("", { status: 200 })) as unknown as typeof fetch;
+    await expect(downloadFileByPath("tok", "Sketchnote Library/a.pdf", emptyFetch)).rejects.toThrow(/empty file/);
+  });
+
+  it("returns PDF bytes from a Graph download even when Safari leaves the Blob type empty", async () => {
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+    const fetchMock = vi.fn(async () => new Response(pdf, { status: 200 })) as unknown as typeof fetch;
+    const blob = await downloadItemBlob("tok", "item-pdf", fetchMock);
+    expect(blob.size).toBe(pdf.byteLength);
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([...pdf]);
   });
 });

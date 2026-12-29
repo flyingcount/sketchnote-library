@@ -2,6 +2,7 @@
  * Safe upload validation: accepted types, size limits, and magic-byte sniffing so a
  * renamed or mislabelled file is rejected before it reaches pdf.js or the canvas.
  */
+import { readBlobBytes } from "./blob-bytes";
 import { detectMimeType } from "./library";
 
 /** Largest file accepted per upload (scanned multi-page PDFs can be big). */
@@ -61,7 +62,7 @@ export function checkUploadBasics(file: { name: string; type?: string; size: num
 export async function validateUpload(file: File): Promise<UploadCheck> {
   const basics = checkUploadBasics(file);
   if (!basics.ok) return basics;
-  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const head = await readBlobBytes(file, 0, 16);
   const sniffed = sniffMimeType(head);
   if (!sniffed) return { ok: false, reason: "does not look like a real PDF or image" };
   return { ok: true, mimeType: sniffed };

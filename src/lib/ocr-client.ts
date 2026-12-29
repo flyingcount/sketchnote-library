@@ -6,6 +6,7 @@
  */
 import type { Worker } from "tesseract.js";
 import { cleanOcrText, preprocessImageForOcr } from "./ocr";
+import { readBlobArrayBuffer } from "./blob-bytes";
 import { openPdf } from "./pdf";
 
 export const OCR_BASE = "/ocr/";
@@ -103,7 +104,7 @@ export async function runOcrOnBlob(
   onProgress?: (progress: OcrProgress) => void,
 ): Promise<string> {
   if (mimeType === "application/pdf") {
-    const doc = await openPdf(await blob.arrayBuffer());
+    const doc = await openPdf(await readBlobArrayBuffer(blob));
     try {
       const totalPages = Math.min(doc.numPages, MAX_OCR_PAGES);
       const worker = await getOcrWorker();

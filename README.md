@@ -255,6 +255,32 @@ Once connected:
 - To turn automatic sync off: tap **OneDrive** → turn **Auto-sync** off. You can still tap **Sync now** whenever you like.
 - Tap **Sync now** to sync your sketchnotes and snipped icons with the **Sketchnote Library** folder in OneDrive (and import any PDF or image scans you dropped directly into that folder).
 - Tap **Add from OneDrive…** to browse any folder in your OneDrive and add scans straight into your library.
+- If a PDF is skipped, the message says why in plain words (for example the PDF reader could not open it, or the file is not a real PDF). The same files can still sync on a Windows PC or Android phone.
+
+### Retry sync on the iPad after a PDF skip
+
+Use these steps on the iPad after the updated app is online. You do not need to upgrade iPadOS.
+
+1. Connect the iPad to the internet.
+2. If Sketchnote Library is open, close it fully: swipe up from the bottom of the screen (or double-click the Home button), then swipe the Sketchnote Library card up and away.
+3. Open **Safari** (the blue compass icon). Do this even if you usually use the Home Screen icon.
+4. Go to the Sketchnote Library web address.
+5. Wait until the library appears.
+6. Tap **OneDrive** in the top bar.
+7. If it asks you to sign in, tap **Connect OneDrive** and sign in.
+8. Tap **Sync now**.
+9. Wait until the status says the sync finished.
+10. If the iPad asks to reload or to use a new version, accept it, then tap **Sync now** once more.
+11. Close Safari. If you use the Home Screen icon, open **Sketchnotes** from the Home Screen and tap **OneDrive** → **Sync now** there as well.
+
+### If a file is still skipped
+
+1. Read the skip message. It names the file and says why it was skipped.
+2. On the Windows PC or Android phone, open Sketchnote Library and check that the same file opens in the viewer.
+3. On the iPad, tap **OneDrive** → **Sync now** again while the iPad is online.
+4. If the message says the file is not a real PDF, or is damaged, scan or export that page again as a PDF, PNG, or JPG, put the new file in the OneDrive **Sketchnote Library** folder, then tap **Sync now**.
+5. If the message says to sign in again, tap **OneDrive** → **Connect OneDrive**, sign in, then tap **Sync now**.
+6. If one file still fails, tap **Add** and choose that PDF from the Files app, or tap **Add from OneDrive…** and pick it. If that also fails, use **Backup → Export backup** on the PC and **Backup → Import backup…** on the iPad.
 
 ### Turn Auto-sync on or off
 

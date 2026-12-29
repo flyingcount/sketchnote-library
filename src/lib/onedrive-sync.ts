@@ -10,7 +10,9 @@
  *    honouring deletion tombstones so deleted items stay deleted.
  */
 
+import { readBlobBytes } from "./blob-bytes";
 import { checkUploadBasics, sniffMimeType } from "./files";
+import { skippedPdfMessage } from "./pdf-errors";
 import { sanitizeSyncFolderName, writeOneDriveConfig } from "./onedrive-auth";
 import {
   deleteItemByPath,
@@ -237,7 +239,7 @@ export async function validateDownloadedBytes(
 ): Promise<{ ok: true; mimeType: string; blob: Blob } | { ok: false; reason: string }> {
   const basics = checkUploadBasics({ name: fileName, type: blob.type, size: blob.size });
   if (!basics.ok) return basics;
-  const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  const head = await readBlobBytes(blob, 0, 16);
   const sniffed = sniffMimeType(head);
   if (!sniffed) {
     return { ok: false, reason: "does not look like a real PDF or image" };
@@ -249,7 +251,7 @@ export async function validateDownloadedBytes(
 /** Validate downloaded icon PNG bytes using magic-byte sniffing. */
 async function validatePngBytes(blob: Blob): Promise<Blob | null> {
   if (blob.size <= 0) return null;
-  const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  const head = await readBlobBytes(blob, 0, 16);
   if (sniffMimeType(head) !== "image/png") return null;
   return blob.type === "image/png" ? blob : new Blob([blob], { type: "image/png" });
 }
@@ -464,9 +466,9 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
       let prepared: PreparedFileResult = { thumbnail: null, pageCount: 1 };
       try {
         prepared = await prepareFile(checked.blob, checked.mimeType);
-      } catch {
+      } catch (err) {
         if (checked.mimeType === "application/pdf") {
-          summary.errors.push(`Skipped “${item.name}” (could not be read as a PDF).`);
+          summary.errors.push(skippedPdfMessage(item.name, err));
           continue;
         }
       }
@@ -589,9 +591,9 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
             const prepared = await prepareFile(fileBlob, checked.mimeType);
             thumbnail = prepared.thumbnail;
             pageCount = prepared.pageCount;
-          } catch {
+          } catch (err) {
             if (checked.mimeType === "application/pdf") {
-              summary.errors.push(`Skipped “${remote.sketchnote.title}” (could not be read as a PDF).`);
+              summary.errors.push(skippedPdfMessage(remote.sketchnote.title, err));
               continue;
             }
           }

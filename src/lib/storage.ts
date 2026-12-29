@@ -5,6 +5,7 @@
  * account or server. UI code talks to the {@link SketchnoteStore} interface only, so a
  * cloud-sync store (for example Supabase) can be added later behind the same interface.
  */
+import { readBlobBytes } from "./blob-bytes";
 import { isValidISODate, kindForMime, normalizeTags, titleFromFilename, todayISODate } from "./library";
 import { normalizeCategory } from "./palette";
 import { clearLocalTombstone, recordLocalDeletion } from "./onedrive-tombstones";
@@ -251,7 +252,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 export async function blobToDataUrl(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const bytes = await readBlobBytes(blob);
   return `data:${blob.type || "application/octet-stream"};base64,${bytesToBase64(bytes)}`;
 }
 
