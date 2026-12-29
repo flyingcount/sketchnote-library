@@ -87,7 +87,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 
 - **Scan page** in the Library header opens a client-side scanner. Capture uses a live `getUserMedia` view when the browser allows it, plus a file input (`accept="image/*"`, with `capture="environment"` as a camera fallback). Missing cameras never crash the app; camera tracks stop when the dialog closes.
 - Review: auto-detected page quad with four draggable corners (44 px handles, pointer and arrow-key nudge), **Rotate 90°**, **Paper boost** (on by default), **Retake**, **Add page**, and **Save**.
-- Save writes one JPEG image Sketchnote per page (quality about 0.9, long edge capped near 3500 px), titled `Scan YYYY-MM-DD (n)`, tagged `scan`. Output still passes `validateUpload`, uses the existing thumbnail path, queues local OCR, and emits a library change so Phase 4A auto-sync can upload it.
+- Save: one page writes one JPEG image Sketchnote (quality about 0.9, long edge capped near 3500 px), titled `Scan YYYY-MM-DD (n)`, tagged `scan`. A batch of two or more pages opens a save step with **Save as separate pages** (those JPEG cards) or **Save as one sketchnote** (one image-only PDF built from the same JPEGs, default title `Scan YYYY-MM-DD`, notebook chosen at save time). Output still passes `validateUpload`, uses the existing thumbnail path, queues local OCR, and emits a library change so Phase 4A auto-sync can upload it.
 - Detection, perspective warp, rotation, and paper whitening live in `src/lib/scan-*.ts` as pure `PixelBuffer` algorithms. No new network destinations, stores, or backup fields.
 
 ## 5c. Phase 4C: Notebooks / Collections

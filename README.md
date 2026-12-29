@@ -43,8 +43,8 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 - **Take the photo:** if the browser can open the camera, a live view appears with a large shutter button. You can also tap **Take photo** (opens the device camera) or **Choose a photo** (picks a picture already on the device). If the camera is missing or blocked, those photo buttons still work.
 - **Straighten the page:** drag the four round corners onto the corners of the paper. You can also tap a corner and nudge it with the arrow keys. Tap **Rotate 90°** if the page is sideways.
 - **Paper boost:** this is on by default. It lightens grey or warm photographed paper toward white and keeps dark ink dark. Tap it to turn it off.
-- **More than one page:** tap **Add page** to keep the current page and photograph the next one. Each page is saved as its own sketchnote.
-- **Save:** tap **Save**. Each page is stored as a JPEG in the library, titled like **Scan 2026-12-28 (1)**, with the tag **scan**. Handwriting search then runs on the device, the same as for uploaded scans. If Auto-sync is on, the new pages upload to OneDrive a few seconds later.
+- **More than one page:** tap **Add page** to keep the current page and photograph the next one. After two or more pages, you can save them as separate sketchnotes or as one PDF sketchnote.
+- **Save:** tap **Save**. One page is stored as a JPEG, titled like **Scan 2026-12-28 (1)**, with the tag **scan**. A batch of two or more pages opens a save step: **Save as separate pages** keeps those JPEG cards, or **Save as one sketchnote** joins the pages into one PDF. The PDF title starts as **Scan** and today’s date, and you can type a different title. You can also pick a notebook. Handwriting search then runs on the device, the same as for uploaded scans. If Auto-sync is on, the new pages upload to OneDrive a few seconds later.
 - Closing the scanner turns the camera off. Photos stay on this device; nothing is sent to a Sketchnote Library server.
 
 ### Phase 4C: Notebooks
@@ -156,9 +156,15 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 7. If the page is sideways, tap **Rotate 90°** until it is the right way up.
 8. Leave **Paper boost** on unless you want the original photo colours.
 9. To scan another page now, tap **Add page**, then photograph the next page.
-10. Tap **Save**.
-11. Close the scanner if it is still open. The new card (or cards) appears in the library, titled like **Scan** and today’s date.
-12. Tap the card to open it in the viewer. You can snip icons from it, edit its details, and search its handwriting after a short wait.
+10. Tap **Save**. If you are back on the camera screen after **Add page**, tap **Save N pages** instead.
+11. If you scanned only one page, it saves straight away as its own JPEG card, titled like **Scan** and today’s date with a page number. There is no extra save choice.
+12. If you scanned two or more pages, a save step appears. Choose how to save them:
+    - Tap **Save as separate pages** to keep each page as its own JPEG card. The titles continue like **Scan** and today’s date with a page number.
+    - Tap **Save as one sketchnote** to join the pages into one PDF. The title starts as **Scan** and today’s date. You can type a different title.
+13. On that save step, pick a **Notebook** if you want these pages filed. Leave **Unfiled** if you do not.
+14. Tap **Save N pages** or **Save as one sketchnote**, matching the choice you made.
+15. Close the scanner if it is still open. The new card (or cards) appears in the library.
+16. Tap the card to open it in the viewer. A one-sketchnote PDF uses **Previous** and **Next** to turn the photographed pages. You can snip icons from it, edit its details, and search its handwriting after a short wait.
 
 ## Roadmap
 
