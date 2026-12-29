@@ -283,7 +283,7 @@ export async function downloadItemBlob(
   if (!res.ok) {
     throw new OneDriveGraphError(`Could not download file from OneDrive: ${await readGraphError(res)}`, res.status);
   }
-  return await res.blob();
+  return await blobFromDownloadResponse(res);
 }
 
 /** Download a file by path relative to OneDrive root. Returns null on 404. */
@@ -301,7 +301,24 @@ export async function downloadFileByPath(
   if (!res.ok) {
     throw new OneDriveGraphError(`Could not download OneDrive file: ${await readGraphError(res)}`, res.status);
   }
-  return await res.blob();
+  return await blobFromDownloadResponse(res);
+}
+
+/** Read download bytes ourselves so Safari does not hand back an empty or HTML Blob. */
+async function blobFromDownloadResponse(res: Response): Promise<Blob> {
+  const buffer = await res.arrayBuffer();
+  if (buffer.byteLength === 0) {
+    throw new OneDriveGraphError("OneDrive returned an empty file.", res.status);
+  }
+  const head = new TextDecoder().decode(buffer.slice(0, 64)).trim().toLowerCase();
+  if (head.startsWith("<!doctype") || head.startsWith("<html") || head.startsWith("<head")) {
+    throw new OneDriveGraphError(
+      "OneDrive returned a web page instead of the file. Sign in again, then retry.",
+      res.status,
+    );
+  }
+  const type = res.headers.get("content-type") || "application/octet-stream";
+  return new Blob([buffer], { type });
 }
 
 async function toBytes(data: Blob | Uint8Array | string): Promise<Uint8Array> {

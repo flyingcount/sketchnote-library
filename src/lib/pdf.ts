@@ -3,6 +3,8 @@
  * first-page thumbnails. Only import this from client components.
  */
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { readBlobArrayBuffer } from "./blob-bytes";
+import { installPdfPolyfills } from "./pdf-polyfills.mjs";
 
 export const PDFJS_BASE = "/pdfjs/";
 
@@ -10,7 +12,9 @@ let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
 
 export async function loadPdfjs(): Promise<typeof import("pdfjs-dist")> {
   if (!pdfjsPromise) {
-    // The legacy build includes polyfills for older iPad/iPhone Safari versions.
+    // Safari 16 (iPadOS 16.7) lacks Promise.withResolvers and a few other APIs
+    // that pdf.js 6 calls even in the legacy build. Install them first.
+    installPdfPolyfills();
     pdfjsPromise = import("pdfjs-dist/legacy/build/pdf.mjs").then((mod) => {
       const pdfjs = mod as unknown as typeof import("pdfjs-dist");
       pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_BASE + "pdf.worker.min.mjs";
@@ -105,7 +109,7 @@ export interface PreparedUpload {
 /** Make a crisp first-page thumbnail and count pages for a PDF or image upload. */
 export async function prepareUpload(file: Blob, mimeType: string): Promise<PreparedUpload> {
   if (mimeType === "application/pdf") {
-    const doc = await openPdf(await file.arrayBuffer());
+    const doc = await openPdf(await readBlobArrayBuffer(file));
     try {
       const pageCount = doc.numPages;
       const size = await pdfPageSize(doc, 1);

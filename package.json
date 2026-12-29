@@ -9,6 +9,7 @@
     "start": "next start -p 43210",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/copy-pdfjs-assets.mjs",
     "test": "vitest run",
     "prebuild": "node scripts/copy-pdfjs-assets.mjs && node scripts/copy-ocr-assets.mjs",
     "predev": "node scripts/copy-pdfjs-assets.mjs && node scripts/copy-ocr-assets.mjs"

@@ -10,7 +10,7 @@
  * - ignores non-GET requests and anything cross-origin, and never caches /api/ requests.
  */
 
-const VERSION = "v4";
+const VERSION = "v5";
 const STATIC_CACHE = "skl-static-" + VERSION;
 const PAGE_CACHE = "skl-pages-" + VERSION;
 const OFFLINE_PAGE = "/offline.html";
@@ -23,6 +23,8 @@ const PRECACHE = [
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
   "/pdfjs/pdf.worker.min.mjs",
+  "/pdfjs/pdf-polyfills.mjs",
+  "/pdfjs/pdf.worker.impl.min.mjs",
 ];
 
 // Fetch a page and also cache the scripts and styles it loads, so it can open offline
@@ -87,12 +89,24 @@ function isStaticAsset(url) {
   );
 }
 
+function isCacheableStatic(request, response) {
+  if (!response || !response.ok || response.redirected) return false;
+  const type = (response.headers.get("content-type") || "").toLowerCase();
+  // A stale HTML fallback must never be stored as the pdf.js worker or a script.
+  if (type.includes("text/html")) return false;
+  const path = new URL(request.url).pathname;
+  if (path.endsWith(".mjs") || path.endsWith(".js")) {
+    return type.includes("javascript") || type.includes("ecmascript") || type === "";
+  }
+  return true;
+}
+
 async function cacheFirst(request) {
   const cache = await caches.open(STATIC_CACHE);
   const cached = await cache.match(request);
-  if (cached) return cached;
+  if (cached && isCacheableStatic(request, cached)) return cached;
   const response = await fetch(request);
-  if (response && response.ok) cache.put(request, response.clone()).catch(() => undefined);
+  if (isCacheableStatic(request, response)) cache.put(request, response.clone()).catch(() => undefined);
   return response;
 }
 

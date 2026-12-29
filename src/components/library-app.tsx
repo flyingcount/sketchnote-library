@@ -46,6 +46,7 @@ import { suggestTagsFromOcr } from "@/lib/ocr";
 import { runOcrOnBlob } from "@/lib/ocr-client";
 import { ACCEPT_ATTRIBUTE, MAX_BACKUP_BYTES, validateUpload } from "@/lib/files";
 import { prepareUpload } from "@/lib/pdf";
+import { skippedPdfMessage } from "@/lib/pdf-errors";
 import { backupFileName, getStore, newId } from "@/lib/storage";
 import { metadataDiffers, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
 import type { Notebook, NotebookFilter, Sketchnote, SketchnotePatch, SortOrder } from "@/lib/types";
@@ -298,9 +299,9 @@ export function LibraryApp() {
           let prepared: { thumbnail: Blob | null; pageCount: number } = { thumbnail: null, pageCount: 1 };
           try {
             prepared = await prepareUpload(file, check.mimeType);
-          } catch {
+          } catch (err) {
             if (check.mimeType === "application/pdf") {
-              problems.push(`“${file.name}” could not be read as a PDF.`);
+              problems.push(skippedPdfMessage(file.name, err));
               continue;
             }
           }

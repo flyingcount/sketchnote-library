@@ -16,7 +16,7 @@ The app is kept completely separate from Sheet Music Library and Practice Pal: n
 | Area | Choice |
 | --- | --- |
 | Framework | Next.js (App Router), TypeScript, Tailwind CSS |
-| PDF rendering | `pdf.js` (`pdfjs-dist`, legacy build for older iPad/iPhone Safari), worker served same-origin from `/pdfjs/` |
+| PDF rendering | `pdf.js` (`pdfjs-dist`, legacy build plus Safari 16 polyfills on the main thread and in the worker), worker served same-origin from `/pdfjs/` |
 | Storage | Local-first **IndexedDB** behind a `SketchnoteStore` interface, so optional Supabase cloud sync can be added later as another adapter without changing the UI |
 | Offline | Installable **PWA**: web manifest, icons (including maskable), service worker app-shell caching, offline page |
 | Hosting | Any static-capable Next.js host (for example Vercel). No server or database is needed for Phase 1 |
@@ -79,6 +79,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - **Auto-sync** (Phase 4A) is on by default when OneDrive is connected (`OneDriveConfig.autoSync`, where a missing value means on). The app syncs on open, when the tab becomes visible again (at most once per 60 seconds), when the device comes back online, and about 6 seconds after local adds, edits, OCR saves, deletes, and icon changes.
 - Only one sync runs at a time, including across tabs. A change during a running sync queues exactly one follow-up.
 - Failures never open a dialog by themselves. Offline skips quietly. An expired sign-in shows **Sign in again** on the OneDrive button. Graph errors show **Sync issue**, with details in the OneDrive dialog.
+- PDF opening on iPadOS 16 / Safari 16 uses the pdf.js legacy build plus polyfills (`Promise.withResolvers` and related missing APIs) on both the page and the worker. If a PDF is skipped, the message says why in plain words, and the underlying error is logged without tokens.
 - v1 OneDrive manifests (`MANIFEST_VERSION = 1`) and v1 config in `sketchnote-library.onedrive.config.v1` stay readable.
 
 ## 5b. Phase 4B: Built-in camera scanner
