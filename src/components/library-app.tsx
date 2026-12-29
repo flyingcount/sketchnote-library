@@ -18,6 +18,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { AboutCard } from "./about-card";
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog, MetadataDialog } from "./metadata-form";
@@ -513,6 +514,17 @@ export function LibraryApp() {
               >
                 <Upload aria-hidden className="h-4 w-4" /> Import backup…
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="tap flex w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-paper-deep"
+                onClick={() => {
+                  setMenuOpen(false);
+                  document.getElementById("about-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              >
+                About this app
+              </button>
             </div>
           )}
         </div>
@@ -955,6 +967,9 @@ export function LibraryApp() {
         />
       )}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onSaved={(saved) => void onScansSaved(saved)} />}
+      <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6">
+        <AboutCard />
+      </div>
     </div>
   );
 }

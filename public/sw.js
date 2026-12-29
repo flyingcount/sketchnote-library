@@ -5,15 +5,17 @@
  * - precaches the app shell, viewer, Icon Palette, Cheat-sheets, Practice, manifest, icons, offline
  *   page and the pdf.js worker;
  * - serves pages network-first, falling back to the cached page, then /offline.html;
- * - caches same-origin static assets (scripts, styles, pdf.js files, local OCR assets,
- *   icons) as they load;
+ * - caches hashed Next.js scripts and styles as they load;
+ * - fetches unhashed pdf.js and OCR files from the network first, then falls back to cache;
+ * - never caches /version.json or /sw.js, so an installed app can see a newer deploy;
  * - ignores non-GET requests and anything cross-origin, and never caches /api/ requests.
  */
 
-const VERSION = "v5";
+const VERSION = "v6";
 const STATIC_CACHE = "skl-static-" + VERSION;
 const PAGE_CACHE = "skl-pages-" + VERSION;
 const OFFLINE_PAGE = "/offline.html";
+const VERSION_PATH = "/version.json";
 
 const PRECACHE = [
   "/",
@@ -76,17 +78,29 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-function isStaticAsset(url) {
+self.addEventListener("message", (event) => {
+  const type = event.data && event.data.type;
+  if (type === "SKIP_WAITING") {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
+  if (type === "CLEAR_CACHES") {
+    event.waitUntil(
+      caches.keys().then((names) => Promise.all(names.filter((name) => name.startsWith("skl-")).map((name) => caches.delete(name)))),
+    );
+  }
+});
+
+function isHashedStaticAsset(url) {
   if (url.origin !== self.location.origin) return false;
   const path = url.pathname;
-  return (
-    path.startsWith("/_next/static/") ||
-    path.startsWith("/pdfjs/") ||
-    path.startsWith("/ocr/") ||
-    path.startsWith("/icons/") ||
-    path === "/manifest.webmanifest" ||
-    path === OFFLINE_PAGE
-  );
+  return path.startsWith("/_next/static/") || path.startsWith("/icons/") || path === "/manifest.webmanifest" || path === OFFLINE_PAGE;
+}
+
+function isFreshStaticAsset(url) {
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  return path.startsWith("/pdfjs/") || path.startsWith("/ocr/");
 }
 
 function isCacheableStatic(request, response) {
@@ -108,6 +122,19 @@ async function cacheFirst(request) {
   const response = await fetch(request);
   if (isCacheableStatic(request, response)) cache.put(request, response.clone()).catch(() => undefined);
   return response;
+}
+
+async function networkFirstStatic(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  try {
+    const response = await fetch(new Request(request, { cache: "no-store" }));
+    if (isCacheableStatic(request, response)) cache.put(request, response.clone()).catch(() => undefined);
+    return response;
+  } catch (error) {
+    const cached = (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }));
+    if (cached && isCacheableStatic(request, cached)) return cached;
+    throw error;
+  }
 }
 
 async function pageNetworkFirst(request, url) {
@@ -159,12 +186,17 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.protocol !== "https:" && url.protocol !== "http:") return;
   if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname === VERSION_PATH || url.pathname === "/sw.js") return;
 
   if (request.mode === "navigate") {
     event.respondWith(pageNetworkFirst(request, url));
     return;
   }
-  if (isStaticAsset(url)) {
+  if (isFreshStaticAsset(url)) {
+    event.respondWith(networkFirstStatic(request));
+    return;
+  }
+  if (isHashedStaticAsset(url)) {
     event.respondWith(cacheFirst(request));
   }
 });

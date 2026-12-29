@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Download, ExternalLink, FileArchive, Pencil, Printer, Scissors, Search, Trash2, X } from "lucide-react";
+import { AboutCard } from "./about-card";
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { ConfirmDialog } from "./metadata-form";
@@ -647,6 +648,9 @@ export function PaletteApp() {
           </ul>
         )}
       </main>
+      <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6">
+        <AboutCard />
+      </div>
 
       {editing && (
         <IconEditDialog

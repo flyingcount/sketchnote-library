@@ -17,8 +17,8 @@ Practical rules for people and AI coding agents working on **Sketchnote Library*
 - **Never use `dangerouslySetInnerHTML`.** Render user text (titles, tags, notes, file names) as plain React text.
 - **Sanitise inputs and URLs**: normalise tags and metadata on write; only create object URLs from Blobs stored on the device; never navigate to or fetch URLs taken from file contents.
 - **No secrets** in client bundles or git. Phase 1 needs none. If cloud sync is added, keep keys in environment variables and never commit `.env*` files.
-- **Service worker**: only handle same-origin GET requests, never cache `/api/` requests or mutations, and never cache cross-origin responses.
-- **Headers**: keep the service worker uncached (`Cache-Control: no-store`) and serve the manifest with the correct content type. Add a Content-Security-Policy if the app gains network features.
+- **Service worker**: only handle same-origin GET requests, never cache `/api/` requests or mutations, never cache `/version.json` or `/sw.js`, and never cache cross-origin responses. Unhashed `/pdfjs/` files are network-first so a Safari 16 home-screen app does not keep an old PDF worker.
+- **Headers**: keep the service worker uncached (`Cache-Control: no-store`) and serve the manifest with the correct content type. Keep `/version.json` uncached as well, and never let the service worker store it. Add a Content-Security-Policy if the app gains network features.
 - Sketchnotes are personal. Do not add analytics or upload scans anywhere without an explicit user action.
 
 ## 3. Domain ontology and ubiquitous language

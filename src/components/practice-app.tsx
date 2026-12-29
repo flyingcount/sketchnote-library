@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Eye, RotateCcw, Shapes, Sparkles } from "lucide-react";
+import { AboutCard } from "./about-card";
 import { AppHeader } from "./app-header";
 import { SectionNav } from "./section-nav";
 import { getStore } from "@/lib/storage";
@@ -459,6 +460,9 @@ export function PracticeApp() {
           </section>
         )}
       </main>
+      <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6">
+        <AboutCard />
+      </div>
     </div>
   );
 }

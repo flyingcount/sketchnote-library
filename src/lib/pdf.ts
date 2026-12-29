@@ -4,9 +4,15 @@
  */
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { readBlobArrayBuffer } from "./blob-bytes";
+import { runningBuildInfo } from "./build-info";
 import { installPdfPolyfills } from "./pdf-polyfills.mjs";
 
 export const PDFJS_BASE = "/pdfjs/";
+
+function pdfjsAsset(file: string): string {
+  const stamp = runningBuildInfo().commit || "dev";
+  return `${PDFJS_BASE}${file}?v=${encodeURIComponent(stamp)}`;
+}
 
 let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
 
@@ -17,7 +23,7 @@ export async function loadPdfjs(): Promise<typeof import("pdfjs-dist")> {
     installPdfPolyfills();
     pdfjsPromise = import("pdfjs-dist/legacy/build/pdf.mjs").then((mod) => {
       const pdfjs = mod as unknown as typeof import("pdfjs-dist");
-      pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_BASE + "pdf.worker.min.mjs";
+      pdfjs.GlobalWorkerOptions.workerSrc = pdfjsAsset("pdf.worker.min.mjs");
       return pdfjs;
     });
     pdfjsPromise.catch(() => {

@@ -71,12 +71,44 @@ describe("service worker", () => {
     expect(sw).toContain('url.pathname.startsWith("/api/")');
   });
 
+  it("never caches the live build-info file or the service worker script", () => {
+    expect(sw).toContain('const VERSION_PATH = "/version.json"');
+    expect(sw).toContain("url.pathname === VERSION_PATH");
+    expect(sw).toContain('url.pathname === "/sw.js"');
+  });
+
+  it("fetches unhashed pdf.js files from the network first so updates are not stuck", () => {
+    expect(sw).toContain("function networkFirstStatic");
+    expect(sw).toContain('path.startsWith("/pdfjs/")');
+    expect(sw).toContain("isFreshStaticAsset");
+    expect(sw).toContain('cache: "no-store"');
+  });
+
+  it("can activate a waiting worker and drop stale caches when the user taps Reload", () => {
+    expect(sw).toContain('type === "SKIP_WAITING"');
+    expect(sw).toContain('type === "CLEAR_CACHES"');
+    expect(sw).toContain("self.skipWaiting()");
+    expect(sw).toContain("self.clients.claim()");
+  });
+
   it("is registered by the app and linked from the layout with iOS meta tags", () => {
     const register = readFileSync(path.join(root, "src/components/service-worker-register.tsx"), "utf8");
-    expect(register).toContain('register("/sw.js"');
+    const updater = readFileSync(path.join(root, "src/lib/app-update.ts"), "utf8");
+    expect(register).toContain("startAppUpdate");
+    expect(updater).toContain('register("/sw.js"');
+    expect(updater).toContain('updateViaCache: "none"');
     const layout = readFileSync(path.join(root, "src/app/layout.tsx"), "utf8");
     expect(layout).toContain('manifest: "/manifest.webmanifest"');
     expect(layout).toContain("apple-mobile-web-app-capable");
     expect(layout).toContain("apple-touch-icon.png");
+  });
+});
+
+describe("version endpoint headers", () => {
+  it("asks the browser not to cache version.json or the pdf.js worker files", () => {
+    const config = readFileSync(path.join(root, "next.config.ts"), "utf8");
+    expect(config).toContain('source: "/version.json"');
+    expect(config).toContain("no-cache, no-store, must-revalidate");
+    expect(config).toContain('source: "/pdfjs/:path*"');
   });
 });
