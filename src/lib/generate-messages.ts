@@ -14,7 +14,9 @@ export const OFFLINE_GENERATE_MESSAGE =
 export const AZURE_PRIVACY_MESSAGE =
   "Azure Generate sends the source text and your Palette labels to this site’s server, then to your Azure OpenAI resource. The PDF file itself stays on this device. Azure OpenAI does not use those prompts to train the public OpenAI models.";
 export const YOUTUBE_TRANSCRIPT_MISSING_MESSAGE =
-  "YouTube did not give this site the transcript. Paste the transcript instead, or use Summarise with Gemini.";
+  "YouTube did not give this site the transcript. Open the video in YouTube, tap the description, tap Show transcript, copy the words, and paste them into Paste the transcript. Or use Gemini with the link.";
+export const YOUTUBE_TRANSCRIPT_STEPS =
+  "YouTube did not give this site the transcript. On the phone: open the video in YouTube, tap the description, tap Show transcript, copy the transcript, and paste it into Paste the transcript. Then tap Generate outline again. Or tap Copy prompt for Gemini and use Gemini with the link.";
 export const AZURE_JOB_TOO_LONG_MESSAGE =
   "This source is too long for one Azure Generate. Paste a shorter part, or split it.";
 export const METHOD_NOT_ALLOWED_MESSAGE = "Use POST for this Generate action.";

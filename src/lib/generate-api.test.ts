@@ -281,7 +281,8 @@ describe("Generate Azure handlers", () => {
     );
     expect(missing.status).toBe(422);
     expect(await missing.json()).toEqual({
-      error: "YouTube did not give this site the transcript. Paste the transcript instead, or use Summarise with Gemini.",
+      error:
+        "YouTube did not give this site the transcript. Open the video in YouTube, tap the description, tap Show transcript, copy the words, and paste them into Paste the transcript. Or use Gemini with the link.",
     });
   });
 });

@@ -124,6 +124,46 @@ describe("copyTextDuringTap", () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
+  it("copies the prompt once when the on-page copy and the clipboard write would both append", async () => {
+    let clipboard = "";
+    const writes: string[] = [];
+    const area = {
+      value: "",
+      style: { position: "", left: "", top: "", width: "", height: "", opacity: "", fontSize: "" },
+      setAttribute() {},
+      focus() {},
+      select() {},
+      setSelectionRange() {},
+    };
+    const doc = {
+      body: {
+        appendChild() {},
+        removeChild() {},
+      },
+      createElement: () => area,
+      execCommand: (command: string) => {
+        if (command !== "copy") return false;
+        clipboard += area.value;
+        return true;
+      },
+    };
+    const prompt = "YouTube prompt ending. Do not invent an outline.";
+    const copied = await copyTextDuringTap(
+      prompt,
+      {
+        writeText: async (text) => {
+          writes.push(text);
+          clipboard += text;
+        },
+      },
+      doc,
+    );
+    expect(copied).toBe(true);
+    expect(writes).toEqual([]);
+    expect(clipboard).toBe(prompt);
+    expect(clipboard).not.toBe(prompt + prompt);
+  });
+
   it("returns false when both copy paths fail", async () => {
     const { doc } = fakeDoc(false);
     const copied = await copyTextForHandoff(

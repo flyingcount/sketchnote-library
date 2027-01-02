@@ -33,6 +33,7 @@ import {
   AZURE_SETUP_MISSING_MESSAGE,
   OFFLINE_GENERATE_MESSAGE,
   TEXT_TOO_LONG_MESSAGE,
+  YOUTUBE_TRANSCRIPT_STEPS,
 } from "@/lib/generate-messages";
 import {
   azureJobTooLarge,
@@ -87,6 +88,8 @@ export function GenerateApp() {
   const [tabBlocked, setTabBlocked] = useState<HandoffTarget | null>(null);
   const [copiedTarget, setCopiedTarget] = useState<HandoffTarget | null>(null);
   const [copyFeedback, setCopyFeedback] = useState("");
+  const [azureFeedback, setAzureFeedback] = useState("");
+  const [transcriptHelp, setTranscriptHelp] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfEmpty, setPdfEmpty] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
@@ -511,11 +514,20 @@ export function GenerateApp() {
       }
       if (current.transcriptText.trim()) return current.transcriptText;
       setStatus("Looking for the YouTube transcript…");
+      setAzureFeedback("");
       const fetched = await requestYoutubeTranscriptFromBrowser(canonicalYouTubeUrl(videoId));
       if (!fetched.ok) {
-        setStatus(`${fetched.error} Gemini can often read the video from the link.`);
+        setTranscriptHelp(true);
+        setAzureFeedback(YOUTUBE_TRANSCRIPT_STEPS);
+        setStatus(YOUTUBE_TRANSCRIPT_STEPS);
+        window.setTimeout(() => {
+          transcriptRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          transcriptRef.current?.focus();
+        }, 50);
         return null;
       }
+      setTranscriptHelp(false);
+      setAzureFeedback("");
       await persist({
         ...sessionRef.current,
         transcriptText: fetched.transcript,
@@ -770,23 +782,24 @@ export function GenerateApp() {
                     onInput={(event) => updateField({ youtubeUrl: event.currentTarget.value, sourceKind: "youtube" })}
                     placeholder="https://www.youtube.com/watch?v=…"
                   />
-                  <label htmlFor="generate-transcript" className="mt-4 block font-semibold">
+                  <label htmlFor="generate-transcript" className="mt-4 block text-lg font-semibold">
                     Paste the transcript
                   </label>
                   <p className="mt-1 text-sm text-ink-soft">
-                    Use this if Gemini or Copilot cannot read the video. Azure Generate tries to fetch the transcript. If
-                    YouTube does not give it, paste the transcript here, or use Gemini with the link.
+                    Azure Generate needs this transcript when YouTube will not give it to the site. Gemini can still use
+                    the link.
                   </p>
-                  <p className="mt-2 text-sm text-ink-soft" data-testid="generate-youtube-caption-help">
-                    To copy captions: on iPad or Android, open the video, tap the description, then Show transcript, and
-                    copy the words. On Windows, open the video, click the description, then Show transcript, and copy the
-                    words.
+                  <p className="mt-2 text-sm text-ink" data-testid="generate-youtube-caption-help">
+                    On the phone: open the video in YouTube, tap the description, tap Show transcript, copy the
+                    transcript, and paste it in the box below.
                   </p>
                   <textarea
                     ref={transcriptRef}
                     id="generate-transcript"
                     data-testid="generate-transcript"
-                    className="mt-3 min-h-32 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
+                    className={`mt-3 min-h-40 w-full rounded-xl border-2 px-3 py-2 text-base ${
+                      transcriptHelp ? "border-accent bg-white" : "border-line bg-paper"
+                    }`}
                     value={session.transcriptText}
                     onChange={(event) => updateField({ transcriptText: event.target.value, sourceKind: "youtube" })}
                     onInput={(event) => updateField({ transcriptText: event.currentTarget.value, sourceKind: "youtube" })}
@@ -919,6 +932,21 @@ export function GenerateApp() {
                     onClick={() => void lockAzure()}
                   >
                     Lock
+                  </button>
+                </div>
+              )}
+              {azureFeedback && (
+                <div className="mt-3 rounded-xl border border-line bg-paper px-3 py-3" data-testid="generate-azure-feedback">
+                  <p role="status" className="text-sm font-medium text-ink">
+                    {azureFeedback}
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="generate-azure-gemini"
+                    className="tap mt-3 rounded-xl bg-accent px-4 font-semibold text-white"
+                    onClick={() => void copyPromptFor("gemini")}
+                  >
+                    Copy prompt for Gemini
                   </button>
                 </div>
               )}

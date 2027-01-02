@@ -146,7 +146,7 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - If Azure is not set up on the site, Generate says so. **Gemini and Copilot still work.** You do not need Azure to summarise.
 - After you finish the Azure and Vercel setup below, tap **Generate with Azure**, type your generator passphrase, and tap **Unlock**. Then paste text, load a PDF, or paste a YouTube link, and tap **Generate outline**. The same outline screen appears, including the suggested structure card.
 - A PDF stays on this device. The app reads the text here and sends only that text to Azure.
-- For YouTube, Azure tries to fetch the transcript. If YouTube does not give it, paste the transcript, or use Gemini with the link.
+- For YouTube, Azure tries to fetch the transcript. If YouTube does not give it, the page shows the steps under the Azure button: open the video, tap Show transcript, copy it, and paste it into **Paste the transcript**. You can also use Gemini with the link.
 - A long source is read in parts. The page says **Reading part 2 of 5**, then combines the parts into one outline.
 - Tap **Lock** when you want this device to forget the unlock.
 - The Azure key stays in Vercel. It is never typed into Sketchnote Library.
@@ -166,7 +166,7 @@ These steps work only after Phase 5C is merged, the site has updated, and you ha
 
 1. Open Sketchnote Library and tap **Generate**.
 2. If a banner says **A newer version is available — Reload**, tap **Reload**.
-3. Tap **About** and check that **Version** is **1.1.11** or newer. Tap **Close**.
+3. Tap **About** and check that **Version** is **1.1.12** or newer. Tap **Close**.
 4. On **Generate**, find **Generate with Azure**.
 5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
 6. Type your generator passphrase and tap **Unlock**.
@@ -308,7 +308,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.11** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.12** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -408,7 +408,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.8** | Azure Generate can outline a PDF or YouTube transcript, and long sources are read in parts. |
 | **1.1.9** | Generate draws a one-page layout preview with Radial, Linear flow, and Grid templates, Palette icons, and zoom. |
 | **1.1.10** | Copy prompt for Gemini or Copilot finishes on Android even if the phone clipboard write never answers. |
-| **1.1.11 (this release)** | Copy prompt always shows the result under the buttons on a phone, and a copy error is shown instead of failing silently. |
+| **1.1.11** | Copy prompt always shows the result under the buttons on a phone, and a copy error is shown instead of failing silently. |
+| **1.1.12 (this release)** | Copy prompt writes the prompt once. Read the outline accepts Gemini’s phone formatting. If Azure cannot fetch a YouTube transcript, Generate shows the paste steps and still offers Gemini. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

@@ -126,4 +126,4 @@ export async function requestYoutubeTranscriptFromBrowser(
 }
 
 const YOUTUBE_FALLBACK =
-  "YouTube did not give this site the transcript. Paste the transcript instead, or use Summarise with Gemini.";
+  "YouTube did not give this site the transcript. Open the video in YouTube, tap the description, tap Show transcript, copy the words, and paste them into Paste the transcript. Or use Gemini with the link.";
