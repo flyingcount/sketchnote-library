@@ -176,7 +176,7 @@ function connectBoxes(from: LayoutBox, to: LayoutBox, label: string): LayoutConn
   return { from: from.ideaId, to: to.ideaId, x1: start.x, y1: start.y, x2: end.x, y2: end.y, label };
 }
 
-function connectorsFor(outline: GenerateOutline, boxes: LayoutBox[], template: LayoutTemplate): LayoutConnector[] {
+export function connectorsFor(outline: GenerateOutline, boxes: LayoutBox[], template: LayoutTemplate): LayoutConnector[] {
   const byId = new Map(boxes.map((box) => [box.ideaId, box]));
   if (outline.links.length > 0) {
     return outline.links
@@ -346,6 +346,16 @@ export function layoutOutline(outline: GenerateOutline, template: LayoutTemplate
     boxes: placed.boxes,
     connectors: connectorsFor(outline, placed.boxes, template),
     guides: placed.guides,
+  };
+}
+
+/** Keep connectors attached after a box is moved or resized. */
+export function layoutWithBoxes(layout: SketchnoteLayout, outline: GenerateOutline, boxes: LayoutBox[]): SketchnoteLayout {
+  return {
+    ...layout,
+    title: outline.title,
+    boxes,
+    connectors: connectorsFor(outline, boxes, layout.template),
   };
 }
 

@@ -75,6 +75,10 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("GenerateLayoutPreview");
     const preview = read("src/components/generate-layout-preview.tsx");
     expect(preview).toContain("generate-template-${item}");
+    expect(preview).toContain("generate-undo");
+    expect(preview).toContain("generate-reset-layout");
+    expect(preview).toContain("generate-resize-handle");
+    expect(preview).toContain("beforeunload");
     expect(read("src/lib/generate-layout.ts")).toContain('"radial", "linear", "grid"');
     expect(preview).toContain("generate-zoom-in");
     expect(preview).toContain("Patrick Hand");

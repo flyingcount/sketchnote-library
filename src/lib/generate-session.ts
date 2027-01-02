@@ -3,6 +3,7 @@
  * Home Screen reload, does not lose the source, prompt, or pasted answer.
  */
 import { coerceOutline, type GenerateOutline } from "./generate-outline";
+import { coerceLayoutDraft, type LayoutDraft } from "./generate-layout-edit";
 import type { HandoffTarget } from "./generate-prompt";
 
 export const GENERATE_SESSION_ID = "current";
@@ -26,6 +27,7 @@ export interface GenerateSession {
   usedBulletFallback: boolean;
   lastHandoff: HandoffTarget | null;
   copyFallback: boolean;
+  layoutDraft: LayoutDraft | null;
   updatedAt: string;
 }
 
@@ -64,6 +66,7 @@ export function emptyGenerateSession(now = new Date().toISOString()): GenerateSe
     usedBulletFallback: false,
     lastHandoff: null,
     copyFallback: false,
+    layoutDraft: null,
     updatedAt: now,
   };
 }
@@ -88,6 +91,7 @@ export function coerceGenerateSession(value: unknown): GenerateSession | null {
     usedBulletFallback: value.usedBulletFallback === true,
     lastHandoff: asHandoff(value.lastHandoff),
     copyFallback: value.copyFallback === true,
+    layoutDraft: coerceLayoutDraft(value.layoutDraft),
     updatedAt: typeof value.updatedAt === "string" && value.updatedAt ? value.updatedAt : new Date(0).toISOString(),
   };
 }
@@ -118,5 +122,6 @@ export function clearAnswerAndOutline(session: GenerateSession): GenerateSession
     parseError: null,
     tryAgainPrompt: null,
     usedBulletFallback: false,
+    layoutDraft: null,
   };
 }
