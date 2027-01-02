@@ -16,7 +16,7 @@ Practical rules for people and AI coding agents working on **Sketchnote Library*
 - **Validate uploads**: check the declared type, enforce the size limit, and sniff magic bytes (`validateUpload`). Reject anything that is not a real PDF, PNG, JPG, or WebP. Validate imported backups (`parseBackup`) before writing them.
 - **Never use `dangerouslySetInnerHTML`.** Render user text (titles, tags, notes, file names) as plain React text.
 - **Sanitise inputs and URLs**: normalise tags and metadata on write; only create object URLs from Blobs stored on the device; never navigate to or fetch URLs taken from file contents.
-- **No secrets** in client bundles or git. Phase 1 needs none. If cloud sync is added, keep keys in environment variables and never commit `.env*` files.
+- **No secrets** in client bundles or git. Phase 1 needs none. Azure Generate keys, endpoint, passphrase, and cookie secret live only in Vercel server environment variables named `SKETCHNOTE_*`. Never add a `NEXT_PUBLIC_` prefix. `.env.example` lists names only.
 - **Service worker**: only handle same-origin GET requests, never cache `/api/` requests or mutations, never cache `/version.json` or `/sw.js`, and never cache cross-origin responses. Unhashed `/pdfjs/` files are network-first so a Safari 16 home-screen app does not keep an old PDF worker.
 - **Headers**: keep the service worker uncached (`Cache-Control: no-store`) and serve the manifest with the correct content type. Keep `/version.json` uncached as well, and never let the service worker store it. Add a Content-Security-Policy if the app gains network features.
 - Sketchnotes are personal. Do not add analytics or upload scans anywhere without an explicit user action.
@@ -44,8 +44,9 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **Icon SVG** | (Phase 4D) A PowerPoint-ready vector tracing of an IconSnip, generated on demand from the master PNG. Paths use a tight `viewBox` and a single fill; no embedded raster. |
 | **Icon ZIP** | (Phase 4D) A store-mode ZIP of the Palette icons currently visible, as PNG, SVG, or both, in the selected ink colour. |
 | **Practice** | (Phase 4E) Visual vocabulary recall of the user's own Palette icons at `/practice`. Per-icon scores live in `sketchnote-library.practice.stats.v1` and are not synced. |
-| **Generate** | (Phase 5A–5B) `/generate` handoff: paste text, choose an article PDF, or paste a YouTube link; copy a prompt; open Gemini or Copilot; paste the answer back. No Azure key or server. |
-| **Handoff** | (Phase 5A) Copy-and-paste round trip with Gemini or Copilot. The app cannot type into those apps or read their screens. |
+| **Generate** | (Phase 5A–5C) `/generate`: paste text, choose an article PDF, or paste a YouTube link; copy a prompt; open Gemini or Copilot; paste the answer back. Optional Azure Generate can outline pasted text after a passphrase unlock. |
+| **Handoff** | (Phase 5A) Copy-and-paste round trip with Gemini or Copilot. The app cannot type into those apps or read their screens. No Azure setup. |
+| **Azure Generate** | (Phase 5C) Optional locked path. The browser calls `/api/generate/*`. The Azure key, endpoint, and passphrase stay in Vercel server env vars. |
 | **Outline** | (Phase 5A) Title, 5 to 8 short ideas, links, and flow (`linear`, `radial`, or `grid`). Icon ids are matched on the device. An optional `structure` suggests the overall sketchnote layout. |
 
 Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`, `generate_session`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`. Palette ink preference: `sketchnote-library.palette.ink.v1`. Practice stats: `sketchnote-library.practice.stats.v1` (device-only, not synced). The in-progress Generate draft lives in `generate_session` on this device only; it is not synced and not included in backups.
@@ -69,7 +70,7 @@ Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `th
 - Support keyboard (arrow keys, Page Up / Down, Home / End, + / −) and screen readers (labels on icon buttons, `aria-pressed`, live regions for status messages).
 - Keep visible focus styles and sufficient colour contrast.
 - Layouts must work in portrait and landscape on phone, iPad, and desktop, and respect safe-area insets.
-- **Offline first**: the Library, viewer, Palette, Cheat-sheets, Practice, Generate, and the Scan page flow must open without a connection after the first visit. Gemini and Copilot still need the network.
+- **Offline first**: the Library, viewer, Palette, Cheat-sheets, Practice, Generate, and the Scan page flow must open without a connection after the first visit. Gemini, Copilot, and Azure Generate still need the network.
 
 ## 6. Git and pull request hygiene
 

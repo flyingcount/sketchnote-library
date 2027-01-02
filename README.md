@@ -140,6 +140,130 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - Tap **YouTube** and paste a video link. Gemini’s prompt uses the link. Copilot’s prompt uses the link and still offers **Paste the transcript**.
 - The draft still saves the extracted PDF text and the YouTube link if you leave and come back.
 
+### Phase 5C: Optional Azure Generate from pasted text
+
+- **Generate with Azure** sits under the Gemini and Copilot buttons. It is optional.
+- If Azure is not set up on the site, Generate says so. **Gemini and Copilot still work.** You do not need Azure to summarise.
+- After you finish the Azure and Vercel setup below, tap **Generate with Azure**, type your generator passphrase, and tap **Unlock**. Then paste text and tap **Generate outline**. The same outline screen appears, including the suggested structure card.
+- Azure Generate in this version uses pasted text. For a PDF or YouTube video, keep using Gemini or Copilot.
+- Tap **Lock** when you want this device to forget the unlock.
+- The Azure key stays in Vercel. It is never typed into Sketchnote Library.
+
+## Unlock Azure Generate
+
+These steps work only after Phase 5C is merged, the site has updated, and you have finished **Azure and Vercel setup** below. Handoff does not need them.
+
+1. Open Sketchnote Library and tap **Generate**.
+2. If a banner says **A newer version is available — Reload**, tap **Reload**.
+3. Tap **About** and check that **Version** is **1.1.6** or newer. Tap **Close**.
+4. On **Generate**, find **Generate with Azure**.
+5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
+6. Type your generator passphrase and tap **Unlock**.
+7. Tap **Paste text**, paste a short article, and tap **Generate outline**.
+8. Read the suggested structure, the drawing hint, the title, and the key ideas.
+9. Tap **Lock** if you want this browser to ask for the passphrase again.
+
+## Azure and Vercel setup
+
+**Handoff with Gemini or Copilot needs none of these steps.** Skip this whole section if you only use Gemini or Copilot.
+
+Do this **after Phase 5C is merged and the site has updated**, and only if you want **Generate with Azure**. Use a computer if you can. Do **not** open or copy keys from the Practice Pal Azure resource. Create a new Sketchnote resource.
+
+Have a notes app ready. Copy values into those notes, then paste them into Vercel. Do not paste keys into email, chat, GitHub, or the Sketchnote Library page.
+
+### Create a resource group
+
+1. Open [https://portal.azure.com](https://portal.azure.com) and sign in with the Azure account you already use.
+2. In the top search bar, type **Resource groups** and open **Resource groups**.
+3. Click **Create**.
+4. Choose your subscription.
+5. For **Resource group**, type `sketchnote-library`.
+6. For **Region**, pick a region close to you that also offers Azure OpenAI, for example **East US** or **Sweden Central**. Remember this region.
+7. Click **Review + create**, then **Create**.
+8. Wait until the portal says the resource group was created.
+
+### Create the Sketchnote Azure OpenAI resource
+
+1. In the Azure portal search bar, type **Azure OpenAI** and open **Azure OpenAI**.
+2. Click **Create**.
+3. **Subscription:** the same subscription you already use.
+4. **Resource group:** `sketchnote-library`.
+5. **Region:** the same region as the resource group.
+6. **Name:** `sketchnote-openai`. If that name is taken, add a short suffix such as `sketchnote-openai-paul`.
+7. **Pricing tier:** **Standard S0**.
+8. Click **Next** until you reach **Network**.
+9. Leave network access as **All networks**. The Vercel server must be able to reach it. The key still stays secret.
+10. Click **Review + create**, then **Create**.
+11. Wait until the resource is ready, then click **Go to resource**.
+
+### Copy the endpoint and a key
+
+1. Stay on the **sketchnote-openai** resource.
+2. In the left menu, open **Keys and Endpoint**.
+3. Copy **Endpoint**. It looks like `https://sketchnote-openai.openai.azure.com/`. Paste it into your notes as **Endpoint**.
+4. Click **Show** next to **Key 1**, then copy **Key 1**. Paste it into your notes as **Key**. Treat this like a password.
+5. Leave Key 2 unused for now.
+
+### Deploy the model
+
+1. Open [https://ai.azure.com](https://ai.azure.com) and sign in.
+2. Open the **sketchnote-openai** resource or its project.
+3. Open **Deployments**, or **Models + endpoints**, or **Models**.
+4. Click **Deploy model**, then **Deploy base model**.
+5. Search for **gpt-4.1-mini** and select it. If that model is missing, choose **gpt-4o-mini**. Azure currently lists gpt-4.1-mini as deprecated, with retirement on 14 April 2027. Existing customers can still deploy it until then.
+6. Click **Confirm**.
+7. Set **Deployment name** to `sketchnote-mini`. The app calls this name, not the model’s catalogue name.
+8. Set **Deployment type** to **Global Standard**, or **Standard** if Global is not offered.
+9. If you see **Tokens per Minute Rate Limit**, choose a small cap such as **20,000** to **50,000**.
+10. Leave the default content filter on.
+11. Click **Deploy** and wait until the status is **Succeeded**.
+12. Write **sketchnote-mini** in your notes as **Deployment**.
+
+If you stay in the Azure portal, open **sketchnote-openai**, click **Go to Foundry portal** if asked, then follow the same model and name.
+
+### Create two secrets of your own
+
+1. Invent a **generator passphrase** of at least 16 characters. Use words you can type on the iPad.
+2. Invent a second long random string for the cookie secret, at least 32 characters.
+3. Write both in your notes as **Passphrase** and **Cookie secret**.
+
+### Add the five values to Vercel
+
+1. Open [https://vercel.com](https://vercel.com) and sign in.
+2. Open the **sketchnote-library** project.
+3. Click **Settings**.
+4. Click **Environment Variables**.
+5. Add each variable below. For each one: type the **Name**, paste the **Value**, tick **Production**, **Preview**, and **Development** if those boxes are shown, then click **Save**.
+
+   | Name | Value from your notes |
+   | --- | --- |
+   | `SKETCHNOTE_AZURE_OPENAI_ENDPOINT` | Endpoint |
+   | `SKETCHNOTE_AZURE_OPENAI_API_KEY` | Key |
+   | `SKETCHNOTE_AZURE_OPENAI_DEPLOYMENT` | `sketchnote-mini` |
+   | `SKETCHNOTE_GENERATOR_PASSPHRASE` | Passphrase |
+   | `SKETCHNOTE_GENERATOR_COOKIE_SECRET` | Cookie secret |
+
+6. Do **not** add a `NEXT_PUBLIC_` prefix. The five names must match exactly, including capital letters.
+7. Open **Deployments**.
+8. Open the latest Production deployment, click the **⋯** menu, and click **Redeploy**. Confirm.
+9. Wait until the redeploy status is **Ready**.
+
+If the page still says setup is not finished, a variable name may not match, or the redeploy may still be running. Gemini and Copilot should still work.
+
+### Monthly cost alert
+
+1. In the Azure portal search bar, type **Cost Management** and open it.
+2. Open **Budgets**.
+3. Click **Add**.
+4. Scope the budget to the **sketchnote-library** resource group if you can.
+5. Name: `sketchnote-openai-monthly`.
+6. Reset period: **Monthly**.
+7. Amount: **5** US dollars, or another small number you prefer.
+8. Add alert emails at **50%**, **80%**, and **100%**.
+9. Click **Create**.
+
+Azure OpenAI does not use customer prompts to train the public OpenAI models. See [Microsoft’s data privacy note](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/openai/data-privacy).
+
 ## Summarise an article PDF
 
 1. Open Sketchnote Library and tap **Generate**.
@@ -170,7 +294,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.4** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.6** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -262,7 +386,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **Phase 5B** | The same handoff flow also accepts an article PDF and a YouTube video. |
 | **1.1.2** | Copy the Generate prompt first, then open Gemini or Copilot, so the paste is the full prompt. |
 | **1.1.3** | Read the outline always shows the outline or a clear error, and scrolls it into view on a phone. |
-| **1.1.4 (this release)** | Generate suggests an overall sketchnote structure, with a reason and a drawing hint for paper. |
+| **1.1.4** | Generate suggests an overall sketchnote structure, with a reason and a drawing hint for paper. |
+| **1.1.6 (this release)** | Optional Azure Generate can outline pasted text after a passphrase unlock. Gemini and Copilot still work with no Azure setup. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
@@ -475,7 +600,7 @@ Importing merges: new sketchnotes, notebooks, and snipped icons are added, and i
 - [docs/v1-spec.md](docs/v1-spec.md): the v1 specification, architecture, phases, data model, and non-goals.
 - [SKILLS.md](SKILLS.md): engineering and coding-agent guidelines for this repo.
 - [docs/v2-enhancements-plan.md](docs/v2-enhancements-plan.md): the phased v2 enhancements plan (auto-sync, camera scanner, notebooks, icon recolouring + SVG and ZIP export, practice mode) for coding agents.
-- [docs/plans/ai-sketchnote-generator-plan.md](docs/plans/ai-sketchnote-generator-plan.md): the Phase 5 Generate plan. Phases 5A and 5B are handoff with Gemini or Copilot and need no Azure setup.
+- [docs/plans/ai-sketchnote-generator-plan.md](docs/plans/ai-sketchnote-generator-plan.md): the Phase 5 Generate plan. Phases 5A and 5B are handoff with Gemini or Copilot and need no Azure setup. Phase 5C adds optional Azure Generate.
 
 ## License
 

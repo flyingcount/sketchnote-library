@@ -14,6 +14,20 @@ import {
   pasteInstruction,
 } from "@/lib/generate-handoff";
 import { parseHandoffAnswer, type GenerateOutline } from "@/lib/generate-outline";
+import {
+  fetchGenerateStatus,
+  lockGenerate,
+  requestAzureOutlineFromBrowser,
+  unlockGenerate,
+} from "@/lib/generate-azure-client";
+import {
+  AZURE_PASTE_ONLY_MESSAGE,
+  AZURE_PRIVACY_MESSAGE,
+  AZURE_SETUP_MISSING_MESSAGE,
+  OFFLINE_GENERATE_MESSAGE,
+  TEXT_TOO_LONG_MESSAGE,
+} from "@/lib/generate-messages";
+import { isAzureTextTooLong } from "@/lib/generate-azure-limits";
 import { STRUCTURE_CATALOG } from "@/lib/generate-structure";
 import { StructureDiagram } from "./structure-diagram";
 import {
@@ -41,8 +55,7 @@ import { runOcrOnBlob } from "@/lib/ocr-client";
 import { getStore } from "@/lib/storage";
 import type { SnippedIcon } from "@/lib/types";
 
-const OFFLINE_MESSAGE =
-  "Gemini, Copilot, and Azure Generate need an internet connection. Your library still works offline.";
+const OFFLINE_MESSAGE = OFFLINE_GENERATE_MESSAGE;
 
 function ideaIconLabel(idea: GenerateOutline["ideas"][number], catalogue: IconCatalogueEntry[]): string {
   if (!idea.iconId) return idea.iconHint || "No matching icon yet";
@@ -65,6 +78,10 @@ export function GenerateApp() {
   const answerRef = useRef<HTMLTextAreaElement | null>(null);
   const resultRef = useRef<HTMLElement | null>(null);
   const [parseFeedback, setParseFeedback] = useState("");
+  const [azureConfigured, setAzureConfigured] = useState(false);
+  const [azureUnlocked, setAzureUnlocked] = useState(false);
+  const [azurePassphrase, setAzurePassphrase] = useState("");
+  const [azureBusy, setAzureBusy] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const pdfFileRef = useRef<File | null>(null);
   const sessionRef = useRef(session);
@@ -100,6 +117,16 @@ export function GenerateApp() {
         }
         readyRef.current = true;
         setReady(true);
+        try {
+          const azure = await fetchGenerateStatus();
+          if (!active) return;
+          setAzureConfigured(azure.configured);
+          setAzureUnlocked(azure.unlocked);
+        } catch {
+          if (!active) return;
+          setAzureConfigured(false);
+          setAzureUnlocked(false);
+        }
       } catch (err) {
         if (!active) return;
         setLoadError(err instanceof Error ? err.message : "Could not open Generate on this device.");
@@ -358,6 +385,99 @@ export function GenerateApp() {
     }
   };
 
+  const unlockAzure = async () => {
+    if (!online) {
+      setStatus(OFFLINE_MESSAGE);
+      return;
+    }
+    setAzureBusy(true);
+    try {
+      const result = await unlockGenerate(azurePassphrase);
+      if (!result.ok) {
+        setAzureUnlocked(false);
+        setStatus(result.error);
+        return;
+      }
+      setAzureUnlocked(true);
+      setAzurePassphrase("");
+      setStatus("Azure Generate is unlocked on this device.");
+    } finally {
+      setAzureBusy(false);
+    }
+  };
+
+  const lockAzure = async () => {
+    setAzureBusy(true);
+    try {
+      await lockGenerate();
+      setAzureUnlocked(false);
+      setStatus("Azure Generate is locked.");
+    } catch {
+      setStatus(OFFLINE_MESSAGE);
+    } finally {
+      setAzureBusy(false);
+    }
+  };
+
+  const generateWithAzure = async () => {
+    if (!online) {
+      setStatus(OFFLINE_MESSAGE);
+      return;
+    }
+    if (sessionRef.current.sourceKind !== "paste") {
+      setStatus(AZURE_PASTE_ONLY_MESSAGE);
+      return;
+    }
+    const text = sessionRef.current.sourceText;
+    if (!text.trim()) {
+      setStatus(emptyPasteMessage());
+      return;
+    }
+    if (isAzureTextTooLong(text)) {
+      setStatus(TEXT_TOO_LONG_MESSAGE);
+      return;
+    }
+    setAzureBusy(true);
+    setStatus("Asking Azure for an outline…");
+    try {
+      const result = await requestAzureOutlineFromBrowser({ text, catalogue });
+      if (!result.ok) {
+        if (result.error === "Unlock Generate with your passphrase." || result.error === "Unlock Generate first.") {
+          setAzureUnlocked(false);
+        }
+        showParseResult(result.error);
+        return;
+      }
+      const parsed = parseHandoffAnswer(result.answer);
+      if (!parsed.ok) {
+        await persist({
+          ...sessionRef.current,
+          outline: null,
+          parseError: parsed.error,
+          tryAgainPrompt: parsed.tryAgainPrompt,
+          parseNotice: null,
+          usedBulletFallback: false,
+        });
+        showParseResult("The outline came back unreadable. Try again.");
+        return;
+      }
+      const outline = applyIconMatches(parsed.outline, catalogue);
+      await persist({
+        ...sessionRef.current,
+        outline,
+        parseError: null,
+        tryAgainPrompt: null,
+        parseNotice: parsed.notice,
+        usedBulletFallback: parsed.usedBulletFallback,
+      });
+      showParseResult(parsed.notice ?? "Outline ready.");
+    } catch {
+      showParseResult("The outline came back unreadable. Try again.");
+    } finally {
+      setAzureBusy(false);
+    }
+  };
+
   const source = session.sourceText;
   const outline = session.outline;
   const sourceKind = session.sourceKind;
@@ -372,8 +492,8 @@ export function GenerateApp() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Generate</h1>
             <p className="text-sm text-ink-soft">
-              Turn pasted text, an article PDF, or a YouTube video into a sketchnote outline with Gemini or Copilot. No
-              Azure setup is needed.
+              Turn pasted text, an article PDF, or a YouTube video into a sketchnote outline with Gemini or Copilot. Azure
+              Generate is optional.
             </p>
           </div>
         </div>
@@ -587,6 +707,71 @@ export function GenerateApp() {
                     {handoffUrl(tabBlocked)}
                   </a>
                 </p>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-line bg-card p-4 shadow-sm" aria-label="Azure Generate" data-testid="generate-azure">
+              <h2 className="text-lg font-semibold">Generate with Azure</h2>
+              <p className="mt-1 text-sm text-ink-soft">
+                Optional. Gemini and Copilot still work if you skip Azure. Azure Generate uses pasted text in this version.
+              </p>
+              <p className="mt-2 text-sm text-ink-soft">{AZURE_PRIVACY_MESSAGE}</p>
+              {!azureConfigured && (
+                <p className="mt-3 rounded-xl border border-line bg-paper px-3 py-3" data-testid="generate-azure-setup">
+                  {AZURE_SETUP_MISSING_MESSAGE} Setup steps are in the README after this version is live.
+                </p>
+              )}
+              {azureConfigured && !azureUnlocked && (
+                <form
+                  className="mt-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void unlockAzure();
+                  }}
+                >
+                  <label htmlFor="generate-azure-passphrase" className="block font-semibold">
+                    Generator passphrase
+                  </label>
+                  <input
+                    id="generate-azure-passphrase"
+                    data-testid="generate-azure-passphrase"
+                    type="password"
+                    autoComplete="off"
+                    className="mt-2 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
+                    value={azurePassphrase}
+                    onChange={(event) => setAzurePassphrase(event.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    data-testid="generate-azure-unlock"
+                    className="tap mt-3 rounded-xl bg-accent px-4 font-semibold text-white"
+                    disabled={azureBusy}
+                  >
+                    Unlock
+                  </button>
+                </form>
+              )}
+              {azureConfigured && azureUnlocked && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    data-testid="generate-azure-outline"
+                    className="tap rounded-xl bg-accent px-4 font-semibold text-white"
+                    disabled={azureBusy}
+                    onClick={() => void generateWithAzure()}
+                  >
+                    {azureBusy ? "Asking Azure…" : "Generate outline"}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="generate-azure-lock"
+                    className="tap rounded-xl border border-line px-4 font-semibold"
+                    disabled={azureBusy}
+                    onClick={() => void lockAzure()}
+                  >
+                    Lock
+                  </button>
+                </div>
               )}
             </section>
 

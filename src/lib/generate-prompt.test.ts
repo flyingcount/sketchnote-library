@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildAzurePastePrompt,
   buildPasteHandoffPrompt,
   buildPdfHandoffPrompt,
   buildYoutubeHandoffPrompt,
@@ -37,6 +38,14 @@ describe("buildPasteHandoffPrompt", () => {
     const prompt = buildPasteHandoffPrompt({ sourceText: "Hello", catalogue: [] });
     expect(prompt).toContain("Icon Palette is empty");
     expect(prompt).toContain("Hello");
+  });
+
+  it("asks Azure for the same outline JSON, including structure", () => {
+    const paste = buildPasteHandoffPrompt({ sourceText: "Paper first.", catalogue });
+    const azure = buildAzurePastePrompt({ sourceText: "Paper first.", catalogue });
+    expect(azure).toBe(paste);
+    expect(azure).toContain(JSON_SHAPE_EXAMPLE);
+    expect(azure).toContain("structure.primary");
   });
 });
 

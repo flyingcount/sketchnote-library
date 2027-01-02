@@ -113,4 +113,13 @@ describe("version endpoint headers", () => {
     expect(config).toContain("no-cache, no-store, must-revalidate");
     expect(config).toContain('source: "/pdfjs/:path*"');
   });
+
+  it("sets a Content-Security-Policy that keeps Azure hosts off the browser", () => {
+    const config = readFileSync(path.join(root, "next.config.ts"), "utf8");
+    expect(config).toContain("Content-Security-Policy");
+    expect(config).toContain("connect-src 'self'");
+    expect(config).toContain("https://graph.microsoft.com");
+    expect(config).toContain("https://login.microsoftonline.com");
+    expect(config).not.toContain("openai.azure.com");
+  });
 });
