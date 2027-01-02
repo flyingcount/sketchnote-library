@@ -157,6 +157,14 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - The final outline uses the same JSON shape, structure suggestion, parser, and outline screen as handoff. Chunk notes and the merge step keep numbered list items instead of collapsing them.
 - The Content-Security-Policy still allows the OneDrive download and upload hosts from 1.1.7.
 
+## 5j. Phase 5E: Layout templates and preview
+
+- After an outline is ready, Generate draws a one-page A4 portrait preview. Layout is deterministic code in `src/lib/generate-layout.ts`. The same outline and template always give the same boxes.
+- Templates are **Radial**, **Linear flow**, and **Grid**. If the outline has `structure.primary`, that structure picks the starting template: sequence and timeline start linear, a numbered list of 9 to 12 starts as a grid, comparison starts as a two-column grid, and radial, analysis, cycle, hierarchy, and abstraction start radial. Paul can still switch among the three templates without calling Gemini, Copilot, or Azure again.
+- The preview uses the bundled Patrick Hand font, boxes, connectors, and matched Palette icons. A missing icon shows a dashed empty frame and the suggested icon words. Text stays real text.
+- The preview fits 5 to 12 ideas, including a numbered list of up to 12. Zoom buttons and pinch work on phone, iPad, and PC.
+- Editing, export, save, and print stay out of this phase.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)

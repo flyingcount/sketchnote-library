@@ -69,6 +69,13 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("sourceItemCountLabel");
     expect(app).toContain("outlineItemCountWarning");
     expect(app).toContain("StructureDiagram");
+    expect(app).toContain("GenerateLayoutPreview");
+    const preview = read("src/components/generate-layout-preview.tsx");
+    expect(preview).toContain("generate-template-${item}");
+    expect(read("src/lib/generate-layout.ts")).toContain('"radial", "linear", "grid"');
+    expect(preview).toContain("generate-zoom-in");
+    expect(preview).toContain("Patrick Hand");
+    expect(read("src/lib/generate-layout.ts")).toContain("startingLayoutTemplate");
     expect(app).toContain("scroll-mt-60");
     expect(app).toContain("useOnline()");
   });

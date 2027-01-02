@@ -11,7 +11,7 @@
  * - ignores non-GET requests and anything cross-origin, and never caches /api/ requests.
  */
 
-const VERSION = "v8";
+const VERSION = "v9";
 const STATIC_CACHE = "skl-static-" + VERSION;
 const PAGE_CACHE = "skl-pages-" + VERSION;
 const OFFLINE_PAGE = "/offline.html";
@@ -27,6 +27,7 @@ const PRECACHE = [
   "/pdfjs/pdf.worker.min.mjs",
   "/pdfjs/pdf-polyfills.mjs",
   "/pdfjs/pdf.worker.impl.min.mjs",
+  "/fonts/PatrickHand-Regular.ttf",
 ];
 
 // Fetch a page and also cache the scripts and styles it loads, so it can open offline

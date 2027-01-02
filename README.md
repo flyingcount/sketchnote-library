@@ -151,13 +151,22 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - Tap **Lock** when you want this device to forget the unlock.
 - The Azure key stays in Vercel. It is never typed into Sketchnote Library.
 
+### Phase 5E: One-page layout preview
+
+- After an outline is ready, Generate draws a one-page sketchnote preview on screen. You can still draw the real page on paper from that preview.
+- The page starts from the suggested structure: a numbered list can start as a grid, a comparison as two columns, and a radial or cycle idea as a hub.
+- Tap **Radial**, **Linear flow**, or **Grid** to switch templates. This does not call Gemini, Copilot, or Azure again.
+- Matched Palette icons appear in the boxes. If nothing matches, the box shows an empty frame and the suggested icon words.
+- Use **Zoom in**, **Zoom out**, and **Fit page**. On a phone or iPad you can also pinch the preview.
+- Editing, export, save, and print are not in this version yet.
+
 ## Unlock Azure Generate
 
 These steps work only after Phase 5C is merged, the site has updated, and you have finished **Azure and Vercel setup** below. Handoff does not need them.
 
 1. Open Sketchnote Library and tap **Generate**.
 2. If a banner says **A newer version is available — Reload**, tap **Reload**.
-3. Tap **About** and check that **Version** is **1.1.8** or newer. Tap **Close**.
+3. Tap **About** and check that **Version** is **1.1.9** or newer. Tap **Close**.
 4. On **Generate**, find **Generate with Azure**.
 5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
 6. Type your generator passphrase and tap **Unlock**.
@@ -299,7 +308,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.8** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.9** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -396,7 +405,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.5** | Clear the Generate answer and outline without losing the source or prompt, then read a new answer. |
 | **1.1.6** | Optional Azure Generate can outline pasted text after a passphrase unlock. Gemini and Copilot still work with no Azure setup. |
 | **1.1.7** | OneDrive sync can download and upload files again after the browser security policy blocked Microsoft’s file hosts. |
-| **1.1.8 (this release)** | Azure Generate can outline a PDF or YouTube transcript, and long sources are read in parts. |
+| **1.1.8** | Azure Generate can outline a PDF or YouTube transcript, and long sources are read in parts. |
+| **1.1.9 (this release)** | Generate draws a one-page layout preview with Radial, Linear flow, and Grid templates, Palette icons, and zoom. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

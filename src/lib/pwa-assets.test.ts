@@ -48,10 +48,12 @@ describe("service worker", () => {
   const sw = readFileSync(pub("sw.js"), "utf8");
 
   it("precaches the shell, manifest, icons and pdf.js worker", () => {
-    for (const url of ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/pdfjs/pdf.worker.min.mjs", "/pdfjs/pdf-polyfills.mjs", "/pdfjs/pdf.worker.impl.min.mjs"]) {
+    for (const url of ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/pdfjs/pdf.worker.min.mjs", "/pdfjs/pdf-polyfills.mjs", "/pdfjs/pdf.worker.impl.min.mjs", "/fonts/PatrickHand-Regular.ttf"]) {
       expect(sw).toContain(`"${url}"`);
     }
     expect(existsSync(pub("offline.html"))).toBe(true);
+    expect(existsSync(pub("fonts/PatrickHand-Regular.ttf"))).toBe(true);
+    expect(existsSync(pub("fonts/OFL.txt"))).toBe(true);
   });
 
   it("precaches the viewer, Icon Palette, Cheat-sheets, Practice, and Generate for offline use", () => {

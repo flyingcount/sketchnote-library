@@ -49,7 +49,7 @@ describe("runningBuildInfo", () => {
   it("reads the stamped version and never includes secrets", () => {
     const info = runningBuildInfo();
     expect(info.name).toBe("Sketchnote Library");
-    expect(info.version === pkg.version || info.version === "0.0.0" || info.version === "1.1.8").toBe(true);
+    expect(info.version === pkg.version || info.version === "0.0.0" || info.version === "1.1.9").toBe(true);
     expect(info.commit === "dev" || /^[0-9a-f]{7}$/.test(info.commit)).toBe(true);
     const blob = JSON.stringify(info);
     expect(blob).not.toMatch(/sk_|whsec_|DATABASE_URL|API_KEY|password/i);
