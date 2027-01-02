@@ -103,6 +103,8 @@ describe("Generate handoff UI", () => {
     expect(persistIndex).toBeGreaterThan(copyIndex);
     expect(app).toContain("copiedTarget &&");
     expect(app).toContain("syncVisibleSource");
+    expect(app).toContain("generate-copy-feedback");
+    expect(app).toContain("Could not copy the prompt.");
     expect(read("src/lib/generate-handoff.ts")).toContain("CLIPBOARD_WAIT_MS");
     expect(app).not.toContain("void startHandoff");
   });
