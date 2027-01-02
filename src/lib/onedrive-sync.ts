@@ -32,6 +32,7 @@ import {
   type SyncTombstones,
 } from "./onedrive-tombstones";
 import { clearCoverIfNoteMissing, unfileIfNotebookMissing } from "./notebook-links";
+import { coerceGeneratedDraft, type GeneratedDraft } from "./generated-draft";
 import { coerceIcon, coerceNotebook, coerceSketchnote, type SketchnoteStore } from "./storage";
 import type { Notebook, Sketchnote, SnippedIcon } from "./types";
 
@@ -66,6 +67,8 @@ export interface OneDriveSyncManifest {
   inboxItems: Record<string, SyncedInboxRecord>;
   /** Phase 4C notebooks. Missing in v1 manifests. */
   notebooks?: Record<string, Notebook>;
+  /** Phase 5G editable generated drafts. Missing in older manifests. */
+  generatedDrafts?: Record<string, GeneratedDraft>;
 }
 
 export interface PreparedFileResult {
@@ -81,6 +84,8 @@ export interface OneDriveSyncSummary {
   iconsPushed: number;
   notebooksPulled: number;
   notebooksPushed: number;
+  draftsPulled: number;
+  draftsPushed: number;
   deletedLocal: number;
   deletedRemote: number;
   errors: string[];
@@ -124,6 +129,7 @@ export function emptyManifest(): OneDriveSyncManifest {
     tombstones: emptyTombstones(),
     inboxItems: {},
     notebooks: {},
+    generatedDrafts: {},
   };
 }
 
@@ -148,6 +154,7 @@ const KNOWN_MANIFEST_KEYS = new Set([
   "tombstones",
   "inboxItems",
   "notebooks",
+  "generatedDrafts",
 ]);
 
 export function parseSyncManifest(raw: unknown): OneDriveSyncManifest {
@@ -194,6 +201,7 @@ export function parseSyncManifest(raw: unknown): OneDriveSyncManifest {
       sketchnotes: toMap(t.sketchnotes),
       icons: toMap(t.icons),
       notebooks: toMap(t.notebooks),
+      generatedDrafts: toMap(t.generatedDrafts),
     };
   }
 
@@ -204,6 +212,14 @@ export function parseSyncManifest(raw: unknown): OneDriveSyncManifest {
       if (notebook && notebook.id === id) {
         manifest.notebooks[id] = notebook;
       }
+    }
+  }
+
+  if (obj.generatedDrafts && typeof obj.generatedDrafts === "object" && !Array.isArray(obj.generatedDrafts)) {
+    manifest.generatedDrafts = {};
+    for (const [id, val] of Object.entries(obj.generatedDrafts as Record<string, unknown>)) {
+      const draft = coerceGeneratedDraft(val);
+      if (draft && draft.id === id) manifest.generatedDrafts[id] = draft;
     }
   }
 
@@ -279,6 +295,12 @@ export function formatSyncSummary(summary: OneDriveSyncSummary): string {
   if (summary.notebooksPushed > 0) {
     parts.push(`pushed ${summary.notebooksPushed} notebook${summary.notebooksPushed === 1 ? "" : "s"}`);
   }
+  if (summary.draftsPulled > 0) {
+    parts.push(`pulled ${summary.draftsPulled} generated draft${summary.draftsPulled === 1 ? "" : "s"}`);
+  }
+  if (summary.draftsPushed > 0) {
+    parts.push(`pushed ${summary.draftsPushed} generated draft${summary.draftsPushed === 1 ? "" : "s"}`);
+  }
   if (summary.deletedLocal > 0) {
     parts.push(`removed ${summary.deletedLocal} deleted item${summary.deletedLocal === 1 ? "" : "s"} locally`);
   }
@@ -321,6 +343,8 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
     iconsPushed: 0,
     notebooksPulled: 0,
     notebooksPushed: 0,
+    draftsPulled: 0,
+    draftsPushed: 0,
     deletedLocal: 0,
     deletedRemote: 0,
     errors: [],
@@ -352,12 +376,15 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
   manifest.tombstones = tombstones;
 
   if (!manifest.notebooks) manifest.notebooks = {};
+  if (!manifest.generatedDrafts) manifest.generatedDrafts = {};
   const notebookTombstones = tombstones.notebooks ?? {};
+  const draftTombstones = tombstones.generatedDrafts ?? {};
 
   // Snapshot local library before applying deletions.
   let localNotes = await store.list();
   let localIcons = await store.listIcons();
   let localNotebooks = await store.listNotebooks();
+  let localDrafts = await store.listGeneratedDrafts();
 
   // 1. Apply remote deletions locally.
   for (const notebook of localNotebooks) {
@@ -379,6 +406,13 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
     const deletedAt = tombstones.icons[icon.id];
     if (deletedAt && deletedAt >= icon.updatedAt) {
       await store.deleteIcon(icon.id);
+      summary.deletedLocal++;
+    }
+  }
+  for (const draft of localDrafts) {
+    const deletedAt = draftTombstones[draft.id];
+    if (deletedAt && deletedAt >= draft.updatedAt) {
+      await store.deleteGeneratedDraft(draft.id);
       summary.deletedLocal++;
     }
   }
@@ -417,6 +451,13 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
       summary.deletedRemote++;
     }
   }
+  for (const [id, draft] of Object.entries({ ...manifest.generatedDrafts })) {
+    const deletedAt = draftTombstones[id];
+    if (deletedAt && deletedAt >= draft.updatedAt) {
+      delete manifest.generatedDrafts[id];
+      summary.deletedRemote++;
+    }
+  }
 
   // Persist merged tombstones locally (after delete calls may have refreshed timestamps).
   writeLocalTombstones(tombstones, storage);
@@ -426,6 +467,7 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
   localNotes = await store.list();
   localIcons = await store.listIcons();
   localNotebooks = await store.listNotebooks();
+  localDrafts = await store.listGeneratedDrafts();
   const localNoteById = new Map(localNotes.map((n) => [n.id, n]));
   const localIconById = new Map(localIcons.map((i) => [i.id, i]));
   const localNotebookById = new Map(localNotebooks.map((n) => [n.id, n]));
@@ -672,11 +714,39 @@ export async function syncWithOneDrive(options: OneDriveSyncOptions): Promise<On
     }
   }
 
+  // 7. Two-way generated draft sync. Newest updatedAt wins. A conflict keeps the newer edit.
+  onProgress?.("Syncing generated drafts…");
+  const localDraftById = new Map(localDrafts.map((draft) => [draft.id, draft]));
+  const allDraftIds = new Set<string>([...localDraftById.keys(), ...Object.keys(manifest.generatedDrafts)]);
+  for (const id of allDraftIds) {
+    const local = localDraftById.get(id);
+    const remote = manifest.generatedDrafts[id];
+    const deletedAt = draftTombstones[id];
+    if (local && remote && local.updatedAt !== remote.updatedAt) {
+      summary.errors.push("A generated draft changed on two devices. The newer edit was kept.");
+    }
+    if (local && (!remote || local.updatedAt > remote.updatedAt)) {
+      if (deletedAt && deletedAt >= local.updatedAt) continue;
+      manifest.generatedDrafts[id] = local;
+      summary.draftsPushed++;
+    } else if (remote && (!local || remote.updatedAt > local.updatedAt)) {
+      if (deletedAt && deletedAt >= remote.updatedAt) continue;
+      try {
+        await store.putSyncedGeneratedDraft(remote);
+        summary.draftsPulled++;
+      } catch (err) {
+        summary.errors.push(
+          `Could not pull generated draft “${remote.title}”${err instanceof Error ? `: ${err.message}` : ""}.`,
+        );
+      }
+    }
+  }
+
   // Housekeeping after merges: unfile notes and clear covers whose targets disappeared.
   await store.reconcileNotebookLinks();
   clearManifestNotebookLinks(manifest);
 
-  // 7. Save updated manifest to OneDrive.
+  // 8. Save updated manifest to OneDrive.
   onProgress?.("Saving sync manifest…");
   manifest.updatedAt = new Date().toISOString();
   await uploadFileByPath(

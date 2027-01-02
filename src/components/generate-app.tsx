@@ -138,6 +138,27 @@ export function GenerateApp() {
           setPdfEmpty(saved.sourceKind === "pdf" && Boolean(saved.pdfFileName) && isPdfTextTooEmpty(saved.extractedText));
           setStatus("Restored the Generate draft from this device.");
         }
+        const draftId = new URLSearchParams(window.location.search).get("draft");
+        if (draftId) {
+          const savedDraft = await store.getGeneratedDraft(draftId);
+          if (savedDraft && active) {
+            const outline = {
+              title: savedDraft.layout.title,
+              sourceLabel: savedDraft.source,
+              ideas: savedDraft.layout.ideas,
+              links: savedDraft.layout.links,
+              flow: savedDraft.layout.template === "radial" || savedDraft.layout.template === "grid" ? savedDraft.layout.template : "linear",
+            } as const;
+            const next = {
+              ...(saved && sessionHasContent(saved) ? saved : emptyGenerateSession()),
+              outline,
+              layoutDraft: savedDraft.layout,
+            };
+            sessionRef.current = next;
+            setSession(next);
+            setStatus("Reopened the saved layout draft.");
+          }
+        }
         readyRef.current = true;
         setReady(true);
         try {

@@ -136,6 +136,7 @@ function TagList({ tags, onTag }: { tags: string[]; onTag?: (tag: string) => voi
 
 export function LibraryApp() {
   const [notes, setNotes] = useState<Sketchnote[] | null>(null);
+  const [draftByNote, setDraftByNote] = useState<Record<string, string>>({});
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -164,9 +165,10 @@ export function LibraryApp() {
   const reload = useCallback(async () => {
     try {
       const store = getStore();
-      const [listed, listedNotebooks] = await Promise.all([store.list(), store.listNotebooks()]);
+      const [listed, listedNotebooks, drafts] = await Promise.all([store.list(), store.listNotebooks(), store.listGeneratedDrafts()]);
       setNotes(listed);
       setNotebooks(listedNotebooks);
+      setDraftByNote(Object.fromEntries(drafts.map((draft) => [draft.sketchnoteId, draft.id])));
       setNotebookFilter((current) => resolveNotebookFilter(current, listedNotebooks));
       setLoadError(null);
     } catch (err) {
@@ -803,6 +805,11 @@ export function LibraryApp() {
                   <p className="text-xs text-ink-faint">
                     {formatDate(note.date)} · {pageLabel(note.pageCount)}
                   </p>
+                  {note.tags.includes("generated") && draftByNote[note.id] && (
+                    <Link href={`/generate?draft=${encodeURIComponent(draftByNote[note.id]!)}`} className="text-sm font-semibold text-accent">
+                      Edit layout
+                    </Link>
+                  )}
                   {note.source && <p className="line-clamp-1 text-sm text-ink-soft">{note.source}</p>}
                   {(() => {
                     const snippet = ocrMatchSnippet(note, search);

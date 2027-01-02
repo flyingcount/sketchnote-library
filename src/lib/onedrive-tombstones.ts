@@ -13,6 +13,8 @@ export interface SyncTombstones {
   icons: Record<string, string>;
   /** Phase 4C notebook deletions. Missing in v1 tombstone records. */
   notebooks?: Record<string, string>;
+  /** Phase 5G generated draft deletions. Missing in older tombstone records. */
+  generatedDrafts?: Record<string, string>;
 }
 
 export interface StorageLike {
@@ -30,7 +32,7 @@ function getDefaultStorage(): StorageLike | null {
 }
 
 export function emptyTombstones(): SyncTombstones {
-  return { sketchnotes: {}, icons: {}, notebooks: {} };
+  return { sketchnotes: {}, icons: {}, notebooks: {}, generatedDrafts: {} };
 }
 
 function sanitizeRecord(raw: unknown): Record<string, string> {
@@ -56,6 +58,7 @@ export function readLocalTombstones(storage: StorageLike | null = getDefaultStor
       sketchnotes: sanitizeRecord(rec.sketchnotes),
       icons: sanitizeRecord(rec.icons),
       notebooks: sanitizeRecord(rec.notebooks),
+      generatedDrafts: sanitizeRecord(rec.generatedDrafts),
     };
   } catch {
     return emptyTombstones();
@@ -75,7 +78,7 @@ export function writeLocalTombstones(
 }
 
 export function recordLocalDeletion(
-  kind: "sketchnote" | "icon" | "notebook",
+  kind: "sketchnote" | "icon" | "notebook" | "generatedDraft",
   id: string,
   deletedAt: string = new Date().toISOString(),
   storage: StorageLike | null = getDefaultStorage(),
@@ -86,15 +89,18 @@ export function recordLocalDeletion(
     current.sketchnotes[id] = deletedAt;
   } else if (kind === "icon") {
     current.icons[id] = deletedAt;
-  } else {
+  } else if (kind === "notebook") {
     current.notebooks = current.notebooks ?? {};
     current.notebooks[id] = deletedAt;
+  } else {
+    current.generatedDrafts = current.generatedDrafts ?? {};
+    current.generatedDrafts[id] = deletedAt;
   }
   writeLocalTombstones(current, storage);
 }
 
 export function clearLocalTombstone(
-  kind: "sketchnote" | "icon" | "notebook",
+  kind: "sketchnote" | "icon" | "notebook" | "generatedDraft",
   id: string,
   storage: StorageLike | null = getDefaultStorage(),
 ): void {
@@ -104,8 +110,10 @@ export function clearLocalTombstone(
     delete current.sketchnotes[id];
   } else if (kind === "icon") {
     delete current.icons[id];
-  } else if (current.notebooks) {
+  } else if (kind === "notebook" && current.notebooks) {
     delete current.notebooks[id];
+  } else if (current.generatedDrafts) {
+    delete current.generatedDrafts[id];
   }
   writeLocalTombstones(current, storage);
 }
@@ -128,5 +136,6 @@ export function mergeTombstones(local: SyncTombstones, remote: SyncTombstones): 
     sketchnotes: mergeTombstoneMap(local.sketchnotes, remote.sketchnotes),
     icons: mergeTombstoneMap(local.icons, remote.icons),
     notebooks: mergeTombstoneMap(local.notebooks, remote.notebooks),
+    generatedDrafts: mergeTombstoneMap(local.generatedDrafts, remote.generatedDrafts),
   };
 }

@@ -173,6 +173,14 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - Switching template keeps words, icons, and arrows. If boxes were moved, Generate warns before rearranging them.
 - The in-progress Generate draft stores the layout edits, so an iPad reload keeps them. Leaving the page with unsaved edits asks for confirmation. Export, library save, and OneDrive sync stay in 5G.
 
+## 5l. Phase 5G: Export, save, and OneDrive sync
+
+- Generate can download the one-page layout as PNG, SVG, or PDF. The SVG contains real text and icon images, and no script.
+- **Save to library** stores the page as a normal PNG sketchnote tagged `generated`, with a thumbnail. The editable draft is stored in IndexedDB `generated_drafts` (`DB_VERSION` 4). **Edit layout** on the library card reopens that draft.
+- OneDrive sync uses the existing engine. The saved PNG syncs like any other sketchnote. Drafts sync through the optional manifest key `generatedDrafts`. Newest `updatedAt` wins. If two devices edited the same draft, the newer edit is kept and sync notes that. Tombstones in `generatedDrafts` keep a deletion deleted. A v1 manifest without the key still syncs. Older builds keep unknown manifest keys, so they do not drop sketchnotes.
+- Deleting the saved sketchnote also deletes and tombstones its linked draft.
+- Saving works offline and syncs later. The existing 24-hour Microsoft refresh-token **Sign in again** flow is unchanged. The CSP still allows the OneDrive download and upload hosts.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)
@@ -196,7 +204,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 | `suggestedTags` | string[]? | Phase 3: normalised tag suggestions from OCR |
 | `notebookId` | string? | Phase 4C: notebook this sketchnote belongs to; missing means Unfiled |
 
-### IndexedDB (`sketchnote-library`, version 3)
+### IndexedDB (`sketchnote-library`, version 4)
 | Object store | Key | Contents |
 | --- | --- | --- |
 | `sketchnotes` | `id` | Sketchnote metadata |
@@ -205,6 +213,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 | `snipped_icons` | `id` (index `sketchnoteId`) | Reserved for Phase 2 `IconSnip` records |
 | `notebooks` | `id` | Phase 4C `Notebook` records |
 | `generate_session` | `id` (`current`) | Phase 5A in-progress Generate draft. Device-only; not synced. |
+| `generated_drafts` | `id` (index `sketchnoteId`) | Phase 5G editable generated layout. Synced through OneDrive. |
 
 ### Notebook (Phase 4C)
 `id`, `name`, optional `coverSketchnoteId`, optional `color` (`#rrggbb`), `order`, `createdAt`, `updatedAt`.
