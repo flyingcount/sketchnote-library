@@ -44,6 +44,7 @@ import { isSourceTooLong } from "@/lib/generate-outline";
 import { EMPTY_PDF_TEXT_MESSAGE, extractPdfText, isPdfTextTooEmpty } from "@/lib/generate-pdf";
 import { canonicalYouTubeUrl, invalidYouTubeMessage, parseYouTubeVideoId } from "@/lib/generate-youtube";
 import {
+  clearAnswerAndOutline,
   emptyGenerateSession,
   sessionHasContent,
   stampSession,
@@ -82,6 +83,7 @@ export function GenerateApp() {
   const [azureUnlocked, setAzureUnlocked] = useState(false);
   const [azurePassphrase, setAzurePassphrase] = useState("");
   const [azureBusy, setAzureBusy] = useState(false);
+  const [confirmClearAnswer, setConfirmClearAnswer] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const pdfFileRef = useRef<File | null>(null);
   const sessionRef = useRef(session);
@@ -249,9 +251,10 @@ export function GenerateApp() {
   };
 
   const parseAnswer = async () => {
+    setConfirmClearAnswer(false);
     const typed = answerRef.current?.value ?? "";
     const answer = typed || sessionRef.current.pastedAnswer;
-    if (typed && typed !== sessionRef.current.pastedAnswer) {
+    if (typed !== sessionRef.current.pastedAnswer) {
       sessionRef.current = { ...sessionRef.current, pastedAnswer: typed };
       setSession(sessionRef.current);
     }
@@ -313,12 +316,35 @@ export function GenerateApp() {
     node?.select();
   };
 
+  const clearAnswer = async () => {
+    if (sessionRef.current.outline && !confirmClearAnswer) {
+      setConfirmClearAnswer(true);
+      setStatus("Tap Clear answer and outline again to confirm.");
+      return;
+    }
+    const next = clearAnswerAndOutline(sessionRef.current);
+    sessionRef.current = next;
+    setSession(next);
+    setConfirmClearAnswer(false);
+    setParseFeedback("");
+    setStatus("");
+    if (answerRef.current) answerRef.current.value = "";
+    answerRef.current?.focus();
+    try {
+      await getStore().putGenerateSession(stampSession(next));
+    } catch {
+      setStatus("Could not save the Generate draft on this device.");
+    }
+  };
+
   const clearDraft = async () => {
     const empty = emptyGenerateSession();
     sessionRef.current = empty;
     setSession(empty);
     setTabBlocked(null);
     setCopiedTarget(null);
+    setConfirmClearAnswer(false);
+    setParseFeedback("");
     setPdfEmpty(false);
     pdfFileRef.current = null;
     setStatus("Cleared the Generate draft.");
@@ -438,6 +464,7 @@ export function GenerateApp() {
       return;
     }
     setAzureBusy(true);
+    setConfirmClearAnswer(false);
     setStatus("Asking Azure for an outline…");
     try {
       const result = await requestAzureOutlineFromBrowser({ text, catalogue });
@@ -823,7 +850,10 @@ export function GenerateApp() {
                 data-testid="generate-answer"
                 className="mt-3 min-h-40 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
                 value={session.pastedAnswer}
-                onChange={(event) => updateField({ pastedAnswer: event.target.value })}
+                onChange={(event) => {
+                  setConfirmClearAnswer(false);
+                  updateField({ pastedAnswer: event.target.value });
+                }}
                 onPaste={(event) => {
                   const pasted = event.clipboardData?.getData("text");
                   if (typeof pasted === "string") {
@@ -832,14 +862,24 @@ export function GenerateApp() {
                 }}
                 placeholder="Paste the answer here"
               />
-              <button
-                type="button"
-                data-testid="generate-parse"
-                className="tap mt-3 rounded-xl bg-accent px-4 font-semibold text-white"
-                onClick={() => void parseAnswer()}
-              >
-                Read the outline
-              </button>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="generate-parse"
+                  className="tap rounded-xl bg-accent px-4 font-semibold text-white"
+                  onClick={() => void parseAnswer()}
+                >
+                  Read the outline
+                </button>
+                <button
+                  type="button"
+                  data-testid="generate-clear-answer"
+                  className="tap rounded-xl border border-line bg-white px-4 font-semibold"
+                  onClick={() => void clearAnswer()}
+                >
+                  {confirmClearAnswer ? "Tap again to confirm" : "Clear answer and outline"}
+                </button>
+              </div>
               {parseFeedback && (
                 <p role="status" data-testid="generate-parse-feedback" className="mt-3 text-sm font-medium text-ink">
                   {parseFeedback}

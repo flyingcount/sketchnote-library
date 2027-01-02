@@ -64,6 +64,21 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("useOnline()");
   });
 
+  it("clears the answer and outline without wiping the source or prompt", () => {
+    const app = read("src/components/generate-app.tsx");
+    expect(app).toContain("Clear answer and outline");
+    expect(app).toContain("Tap again to confirm");
+    expect(app).toContain("clearAnswerAndOutline");
+    expect(app).toContain("generate-clear-answer");
+    expect(app).toContain("answerRef.current?.focus()");
+    const clearIndex = app.indexOf("const clearAnswer");
+    const focusIndex = app.indexOf("answerRef.current?.focus()", clearIndex);
+    const persistIndex = app.indexOf("putGenerateSession", focusIndex);
+    expect(clearIndex).toBeGreaterThan(-1);
+    expect(focusIndex).toBeGreaterThan(clearIndex);
+    expect(persistIndex).toBeGreaterThan(focusIndex);
+  });
+
   it("copies during the tap before saving, and opens Gemini only after a confirmed copy", () => {
     const app = read("src/components/generate-app.tsx");
     const copyIndex = app.indexOf("await copyTextDuringTap(prompt)");

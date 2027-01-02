@@ -132,6 +132,20 @@ describe("parseHandoffAnswer", () => {
     }
   });
 
+  it("replaces an earlier outline when a different answer is read", () => {
+    const first = parseHandoffAnswer(JSON.stringify(validOutline));
+    const second = parseHandoffAnswer(
+      JSON.stringify({
+        ...validOutline,
+        title: "A later answer",
+        ideas: validOutline.ideas.map((idea, index) => ({ ...idea, phrase: `Later idea ${index + 1}` })),
+      }),
+    );
+    expect(first.ok && first.outline.title).toBe("Paper first");
+    expect(second.ok && second.outline.title).toBe("A later answer");
+    if (second.ok) expect(second.outline.ideas[0]?.phrase).toBe("Later idea 1");
+  });
+
   it("turns a title and 5 bullets into a simple outline", () => {
     const raw = `Paper workflow
 - Draw on paper

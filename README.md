@@ -306,6 +306,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 13. Come back to Sketchnote Library. The Generate page should still show your paste. If the app reloaded, open **Generate** again; the draft comes back.
 14. Tap **Paste the answer**, paste the answer, then tap **Read the outline**.
 15. Read the suggested structure, the drawing hint, the title, and the key ideas. If the answer was not usable, tap **Copy try-again prompt**, paste that into Gemini or Copilot, and try once more.
+16. To try another answer, tap **Clear answer and outline**. If an outline is showing, tap it again to confirm. The source and prompt stay. Paste the new answer and tap **Read the outline**.
 
 ### Android phone
 
@@ -387,6 +388,7 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.2** | Copy the Generate prompt first, then open Gemini or Copilot, so the paste is the full prompt. |
 | **1.1.3** | Read the outline always shows the outline or a clear error, and scrolls it into view on a phone. |
 | **1.1.4** | Generate suggests an overall sketchnote structure, with a reason and a drawing hint for paper. |
+| **1.1.5** | Clear the Generate answer and outline without losing the source or prompt, then read a new answer. |
 | **1.1.6 (this release)** | Optional Azure Generate can outline pasted text after a passphrase unlock. Gemini and Copilot still work with no Azure setup. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.

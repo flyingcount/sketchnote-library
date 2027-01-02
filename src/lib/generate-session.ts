@@ -107,3 +107,16 @@ export function sessionHasContent(session: GenerateSession): boolean {
 export function stampSession(session: GenerateSession, now = new Date().toISOString()): GenerateSession {
   return { ...session, id: GENERATE_SESSION_ID, updatedAt: now };
 }
+
+/** Drop the pasted answer and outline, but keep the source and copied prompt. */
+export function clearAnswerAndOutline(session: GenerateSession): GenerateSession {
+  return {
+    ...session,
+    pastedAnswer: "",
+    outline: null,
+    parseNotice: null,
+    parseError: null,
+    tryAgainPrompt: null,
+    usedBulletFallback: false,
+  };
+}
