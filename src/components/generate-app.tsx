@@ -43,6 +43,7 @@ import {
 } from "@/lib/generate-azure-limits";
 import { STRUCTURE_CATALOG } from "@/lib/generate-structure";
 import { StructureDiagram } from "./structure-diagram";
+import { GenerateLayoutPreview } from "./generate-layout-preview";
 import {
   buildPasteHandoffPrompt,
   buildPdfHandoffPrompt,
@@ -1084,6 +1085,14 @@ export function GenerateApp() {
                   </ul>
                 )}
               </section>
+            )}
+
+            {outline && (
+              <GenerateLayoutPreview
+                key={`${outline.title}|${outline.ideas.map((idea) => idea.id).join(",")}|${outline.structure?.primary ?? ""}`}
+                outline={outline}
+                icons={icons}
+              />
             )}
           </div>
         )}
