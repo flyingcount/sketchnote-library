@@ -105,7 +105,9 @@ describe("Safari 16 pdf.js compatibility", () => {
     expect(entry.indexOf('import "./pdf-polyfills.mjs"')).toBeLessThan(entry.indexOf('import "./pdf.worker.impl.min.mjs"'));
     expect(polyfill).toContain("withResolvers");
     expect(polyfill).toContain("Symbol.asyncIterator");
+    expect(polyfill).toContain("transferToFixedLength");
     expect(impl).toContain("Promise.withResolvers");
+    expect(impl).toContain("transferToFixedLength");
   });
 });
 

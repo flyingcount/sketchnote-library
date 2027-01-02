@@ -47,6 +47,7 @@ Layers:
 - Responsive viewer for PDFs and images.
 - Previous / Next, "Page X of Y", arrow keys / Page Up / Page Down / Home / End, swipe and edge taps on touch screens.
 - Zoom: Fit width, Fit page, +, −, 100%.
+- Pages are drawn only after the real page size is known. Canvas bitmaps stay inside the iPadOS 16 Safari limit (about 16 million pixels). If a page cannot be drawn, the viewer shows a short error and a **Try again** button instead of a blank page.
 - **Paper boost**: a non-destructive display filter that brightens dull paper scans while keeping pencil and marker shading readable. The stored file is never changed.
 - Details panel to edit title, source, date, tags, and notes beside (desktop) or below (iPad portrait / phone) the page.
 - Download the original file.
@@ -81,7 +82,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - Only one sync runs at a time, including across tabs. A change during a running sync queues exactly one follow-up.
 - Failures never open a dialog by themselves. Offline skips quietly. An expired Microsoft grant clears the stale tokens and shows **Sign in again** on the OneDrive button and in the OneDrive dialog. The user can sign in again with one tap and does not need to disconnect first. Graph errors show **Sync issue**, with details in the OneDrive dialog.
 - Microsoft SPA refresh tokens last 24 hours and that window does not slide. While the grant is valid, the app renews access tokens with the refresh token. Near the end of the 24 hours, or after Microsoft reports that the grant expired, the app tries one top-level `prompt=none` renew. Hidden-iframe silent renew is not used, because Safari 16 blocks the third-party cookies that iframe renew needs. If silent renew cannot finish, the status is **Sign in again**. A new sign-in always starts a fresh PKCE authorization-code flow and never sends the expired refresh token.
-- PDF opening on iPadOS 16 / Safari 16 uses the pdf.js legacy build plus polyfills (`Promise.withResolvers` and related missing APIs) on both the page and the worker. If a PDF is skipped, the message says why in plain words, and the underlying error is logged without tokens.
+- PDF opening on iPadOS 16 / Safari 16 uses the pdf.js legacy build plus polyfills (`Promise.withResolvers`, `ArrayBuffer.prototype.transferToFixedLength`, and related missing APIs) on both the page and the worker. If a PDF is skipped, the message says why in plain words, and the underlying error is logged without tokens.
 - v1 OneDrive manifests (`MANIFEST_VERSION = 1`) and v1 config in `sketchnote-library.onedrive.config.v1` stay readable.
 
 ## 5b. Phase 4B: Built-in camera scanner

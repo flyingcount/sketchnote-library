@@ -15,7 +15,7 @@ Sketchnote Library is a standalone app. It is completely separate from Sheet Mus
 - **Details:** title (taken from the file name), date (today by default), source (book, talk, podcast, meeting), tags, and a short note.
 - **Find things:** gallery or list view, live search across title, source, tags, notes, and extracted handwriting (OCR), tag filter pills with counts, and sorting (newest first, oldest first, title A–Z).
 - **Edit and delete:** edit details from the library or beside the viewer; delete asks for confirmation first.
-- **Viewer:** Previous / Next, "Page X of Y", arrow keys, swipe and edge taps on touch screens, zoom (+, −, 100%, Fit width, Fit page), and a **Paper boost** toggle that brightens dull scans without changing the file.
+- **Viewer:** Previous / Next, "Page X of Y", arrow keys, swipe and edge taps on touch screens, zoom (+, −, 100%, Fit width, Fit page), and a **Paper boost** toggle that brightens dull scans without changing the file. Large scanned PDFs stay readable on iPadOS 16. If a page cannot be drawn, the viewer says so and offers **Try again**.
 - **Backup:** export the whole library to one JSON file and import it again (newer copies win, nothing is duplicated).
 - **Offline app:** installable PWA with an offline indicator. Your library, viewer, Icon Palette, printable Cheat-sheets, and Practice open without a connection.
 

@@ -1,8 +1,10 @@
 /**
  * Polyfills for iPadOS / Safari 16. Some iPads cannot upgrade past 16.x.
  * pdf.js 6.x (including the legacy build) calls Promise.withResolvers, which
- * Safari added in 17.4. The worker runs in its own global scope, so this file
- * is loaded both on the main thread and as the first import of the pdf.js worker.
+ * Safari added in 17.4. The worker also packs fonts with
+ * ArrayBuffer.prototype.transferToFixedLength (Safari 17.4). The worker runs
+ * in its own global scope, so this file is loaded both on the main thread and
+ * as the first import of the pdf.js worker.
  */
 
 function defineValue(target, name, value) {
@@ -169,6 +171,52 @@ export function installPdfPolyfills(root = globalThis) {
   if (arrayProto && typeof arrayProto.toSorted !== "function") {
     defineValue(arrayProto, "toSorted", function toSorted(compareFn) {
       return this.slice().sort(compareFn);
+    });
+  }
+
+  const arrayBufferProto = root.ArrayBuffer?.prototype;
+  if (arrayBufferProto && typeof arrayBufferProto.transferToFixedLength !== "function") {
+    defineValue(arrayBufferProto, "transferToFixedLength", function transferToFixedLength(newByteLength) {
+      const nextLength = newByteLength === undefined ? this.byteLength : Number(newByteLength);
+      if (!Number.isFinite(nextLength) || nextLength < 0) {
+        throw new RangeError("Invalid array buffer length");
+      }
+      const copy = new root.ArrayBuffer(nextLength);
+      const src = new Uint8Array(this);
+      const dest = new Uint8Array(copy);
+      dest.set(src.subarray(0, Math.min(src.length, dest.length)));
+      return copy;
+    });
+  }
+  if (arrayBufferProto && typeof arrayBufferProto.transfer !== "function") {
+    defineValue(arrayBufferProto, "transfer", function transfer(newByteLength) {
+      return this.transferToFixedLength(newByteLength);
+    });
+  }
+
+  const abortSignalCtor = root.AbortSignal;
+  if (abortSignalCtor && typeof abortSignalCtor.any !== "function") {
+    defineValue(abortSignalCtor, "any", function any(signals) {
+      const controller = new root.AbortController();
+      const list = Array.from(signals || []);
+      const abort = () => {
+        try {
+          controller.abort();
+        } catch {
+          // Already aborted.
+        }
+      };
+      for (const signal of list) {
+        if (!signal) continue;
+        if (signal.aborted) {
+          abort();
+          break;
+        }
+        if (typeof signal.addEventListener === "function") {
+          signal.addEventListener("abort", abort, { once: true });
+        }
+      }
+      return controller.signal;
     });
   }
 }
