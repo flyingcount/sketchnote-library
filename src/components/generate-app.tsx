@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCopy, Sparkles } from "lucide-react";
 import { AppHeader } from "./app-header";
+import { useOnline } from "./offline-indicator";
 import { SectionNav } from "./section-nav";
 import { applyIconMatches, toIconCatalogue, type IconCatalogueEntry } from "@/lib/generate-match";
 import {
@@ -13,6 +14,8 @@ import {
   pasteInstruction,
 } from "@/lib/generate-handoff";
 import { parseHandoffAnswer, type GenerateOutline } from "@/lib/generate-outline";
+import { STRUCTURE_CATALOG } from "@/lib/generate-structure";
+import { StructureDiagram } from "./structure-diagram";
 import {
   buildPasteHandoffPrompt,
   buildPdfHandoffPrompt,
@@ -49,7 +52,7 @@ function ideaIconLabel(idea: GenerateOutline["ideas"][number], catalogue: IconCa
 export function GenerateApp() {
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  const online = useOnline();
   const [icons, setIcons] = useState<SnippedIcon[]>([]);
   const [session, setSession] = useState<GenerateSession>(emptyGenerateSession());
   const [status, setStatus] = useState("");
@@ -79,17 +82,6 @@ export function GenerateApp() {
     } catch {
       setStatus("Could not save the Generate draft on this device.");
     }
-  }, []);
-
-  useEffect(() => {
-    const onOnline = () => setOnline(true);
-    const onOffline = () => setOnline(false);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-    };
   }, []);
 
   useEffect(() => {
@@ -673,7 +665,7 @@ export function GenerateApp() {
             {session.parseError && (
               <section
                 ref={resultRef}
-                className="rounded-2xl border border-red-200 bg-red-50 p-4"
+                className="scroll-mt-60 rounded-2xl border border-red-200 bg-red-50 p-4"
                 aria-label="Try again"
                 data-testid="generate-parse-error"
               >
@@ -710,10 +702,36 @@ export function GenerateApp() {
               </section>
             )}
 
-            {outline && (
+            {outline?.structure && (
               <section
                 ref={resultRef}
-                className="rounded-2xl border border-line bg-card p-4 shadow-sm"
+                className="scroll-mt-60 rounded-2xl border border-line bg-card p-4 shadow-sm"
+                data-testid="generate-structure"
+                aria-label="Suggested structure"
+              >
+                <h2 className="text-lg font-semibold">Suggested structure</h2>
+                <div className="mt-2 flex flex-wrap items-start gap-3">
+                  <StructureDiagram type={outline.structure.primary} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-semibold">{STRUCTURE_CATALOG[outline.structure.primary].label}</p>
+                    <p className="text-sm text-ink-soft">{STRUCTURE_CATALOG[outline.structure.primary].layout}</p>
+                  </div>
+                </div>
+                {outline.structure.secondary && (
+                  <p className="mt-1 text-sm text-ink-soft">
+                    Also useful: {STRUCTURE_CATALOG[outline.structure.secondary].label}
+                  </p>
+                )}
+                <p className="mt-2 text-sm">{outline.structure.reason}</p>
+                <p className="mt-2 text-sm text-ink-soft">{outline.structure.mapping}</p>
+                <p className="mt-2 text-sm">Drawing hint: {outline.structure.drawingHint}</p>
+              </section>
+            )}
+
+            {outline && (
+              <section
+                ref={outline.structure ? undefined : resultRef}
+                className="scroll-mt-60 rounded-2xl border border-line bg-card p-4 shadow-sm"
                 data-testid="generate-outline"
                 aria-label="Outline"
               >

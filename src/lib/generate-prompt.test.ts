@@ -28,6 +28,9 @@ describe("buildPasteHandoffPrompt", () => {
     expect(prompt).not.toMatch(/image\/png|data:image|blob:/i);
     expect(prompt).toMatch(/5 to 8 ideas/);
     expect(prompt).toMatch(/Leave iconId as null/);
+    expect(prompt).toContain("structure.primary");
+    expect(prompt).toContain("journey: Journey or progress");
+    expect(prompt).toContain("drawing hint for paper");
   });
 
   it("still builds a prompt when the Palette is empty", () => {
@@ -47,6 +50,7 @@ describe("PDF and YouTube handoff prompts", () => {
     expect(prompt).toContain("The article explains why sketchnotes start on paper.");
     expect(prompt).toContain("article.pdf");
     expect(prompt).toContain("extracted on this device");
+    expect(prompt).toContain("structure.primary");
     expect(prompt).not.toMatch(/upload/i);
   });
 
@@ -58,6 +62,7 @@ describe("PDF and YouTube handoff prompts", () => {
     });
     expect(prompt).toContain("https://www.youtube.com/watch?v=dQw4w9wgGcQ");
     expect(prompt).toMatch(/Use the YouTube video/);
+    expect(prompt).toContain("structure.primary");
     expect(prompt).not.toMatch(/transcript server|youtube-transcript|\/api\/generate/i);
   });
 

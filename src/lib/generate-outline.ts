@@ -4,8 +4,15 @@
  * treated as HTML.
  */
 
+import {
+  parseOutlineStructure,
+  structureForBulletFallback,
+  type OutlineStructure,
+} from "./generate-structure";
+
 export const OUTLINE_FLOWS = ["linear", "radial", "grid"] as const;
 export type OutlineFlow = (typeof OUTLINE_FLOWS)[number];
+export type { OutlineStructure };
 
 export const MIN_IDEAS = 5;
 export const MAX_IDEAS = 8;
@@ -28,7 +35,14 @@ export const JSON_SHAPE_EXAMPLE = `{
   "links": [
     { "from": "idea-1", "to": "idea-2", "label": "then" }
   ],
-  "flow": "linear"
+  "flow": "linear",
+  "structure": {
+    "primary": "journey",
+    "secondary": null,
+    "reason": "One sentence on why this structure fits the content.",
+    "mapping": "How the key ideas sit on that structure, in order or position.",
+    "drawingHint": "Draw a winding road from bottom-left to top-right with 5 milestones."
+  }
 }`;
 
 export interface OutlineIdea {
@@ -52,6 +66,8 @@ export interface GenerateOutline {
   ideas: OutlineIdea[];
   links: OutlineLink[];
   flow: OutlineFlow;
+  /** Optional. Older outlines and drafts without this field still parse. */
+  structure?: OutlineStructure;
 }
 
 export type ParseOutlineSuccess = {
@@ -171,13 +187,16 @@ export function validateOutline(value: unknown): GenerateOutline | null {
     }
   }
   const flow: OutlineFlow = isFlow(value.flow) ? (value.flow.toLowerCase() as OutlineFlow) : "linear";
-  return {
+  const outline: GenerateOutline = {
     title,
     sourceLabel: asTrimmed(value.sourceLabel, 160),
     ideas,
     links,
     flow,
   };
+  const structure = parseOutlineStructure(value.structure);
+  if (structure) outline.structure = structure;
+  return outline;
 }
 
 function bulletLine(line: string): string | null {
@@ -205,6 +224,9 @@ export function parseBulletSummary(text: string): GenerateOutline | null {
     if (!title && bullets.length === 0) title = line.replace(/^#+\s*/, "").slice(0, 120);
   }
   if (!title || bullets.length < MIN_IDEAS || bullets.length > MAX_IDEAS) return null;
+  const numbered = stripMarkdownFences(text)
+    .split(/\r?\n/)
+    .some((line) => /^\s*\d+[.)]\s+/.test(line));
   return {
     title,
     sourceLabel: "",
@@ -217,6 +239,7 @@ export function parseBulletSummary(text: string): GenerateOutline | null {
     })),
     links: [],
     flow: "linear",
+    structure: structureForBulletFallback(numbered, bullets.length),
   };
 }
 

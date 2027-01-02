@@ -46,7 +46,7 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **Practice** | (Phase 4E) Visual vocabulary recall of the user's own Palette icons at `/practice`. Per-icon scores live in `sketchnote-library.practice.stats.v1` and are not synced. |
 | **Generate** | (Phase 5A–5B) `/generate` handoff: paste text, choose an article PDF, or paste a YouTube link; copy a prompt; open Gemini or Copilot; paste the answer back. No Azure key or server. |
 | **Handoff** | (Phase 5A) Copy-and-paste round trip with Gemini or Copilot. The app cannot type into those apps or read their screens. |
-| **Outline** | (Phase 5A) Title, 5 to 8 short ideas, links, and flow (`linear`, `radial`, or `grid`). Icon ids are matched on the device. |
+| **Outline** | (Phase 5A) Title, 5 to 8 short ideas, links, and flow (`linear`, `radial`, or `grid`). Icon ids are matched on the device. An optional `structure` suggests the overall sketchnote layout. |
 
 Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`, `generate_session`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`. Palette ink preference: `sketchnote-library.palette.ink.v1`. Practice stats: `sketchnote-library.practice.stats.v1` (device-only, not synced). The in-progress Generate draft lives in `generate_session` on this device only; it is not synced and not included in backups.
 

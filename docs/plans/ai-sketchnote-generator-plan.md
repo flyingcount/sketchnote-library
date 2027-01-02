@@ -354,11 +354,20 @@ Keep this stable from Phase 5A onward so later layout phases do not need a new m
   "links": [
     { "from": "idea-1", "to": "idea-2", "label": "then" }
   ],
-  "flow": "linear"
+  "flow": "linear",
+  "structure": {
+    "primary": "journey",
+    "secondary": null,
+    "reason": "One sentence on why this structure fits the content.",
+    "mapping": "How the key ideas sit on that structure, in order or position.",
+    "drawingHint": "Draw a winding road from bottom-left to top-right with 5 milestones."
+  }
 }
 ```
 
 Rules: 5 to 8 ideas; `flow` is `linear`, `radial`, or `grid`; `iconId` is filled on the device after matching, not trusted from the model.
+
+`structure` is optional so older outlines and drafts still parse. When present, `primary` is one of: `sequence`, `timeline`, `journey`, `growth`, `decline`, `development`, `cycle`, `comparison`, `cause_effect`, `problem_solution`, `analysis`, `hierarchy`, `abstraction`, `deduction`, `radial`. `secondary` may be null. Later layout phases (5E onward) should read `structure.primary` when choosing a starting layout, and still allow Paul to switch templates.
 
 ---
 
@@ -422,7 +431,7 @@ Then browser checks at desktop 1280×800, iPad 820×1180, and phone 390×844, pl
 **Acceptance:**
 
 - With no Azure env vars, Generate still offers Gemini and Copilot.
-- A short paste produces a prompt that asks for the section 10 JSON.
+- A short paste produces a prompt that asks for the section 10 JSON, including an optional overall `structure`.
 - Copy works, or the manual-copy fallback appears.
 - A pasted answer with code fences or surrounding prose still parses.
 - Invalid paste shows a clear error and a try-again prompt.
@@ -544,7 +553,7 @@ Then browser checks at desktop 1280×800, iPad 820×1180, and phone 390×844, pl
 
 **Scope:**
 
-- Templates: **Radial**, **Linear flow**, **Grid**.
+- Templates: **Radial**, **Linear flow**, **Grid**. If the outline has `structure.primary`, use that as the starting layout hint, then still allow the three templates.
 - Handwriting font file, boxes, connectors, matched Palette icons (recolour optional; Original is enough).
 - Switch template without calling Azure or Gemini again.
 - Preview on phone, iPad, and PC. Pinch or buttons to zoom the preview.
