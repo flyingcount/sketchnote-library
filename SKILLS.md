@@ -18,7 +18,7 @@ Practical rules for people and AI coding agents working on **Sketchnote Library*
 - **Sanitise inputs and URLs**: normalise tags and metadata on write; only create object URLs from Blobs stored on the device; never navigate to or fetch URLs taken from file contents.
 - **No secrets** in client bundles or git. Phase 1 needs none. Azure Generate keys, endpoint, passphrase, and cookie secret live only in Vercel server environment variables named `SKETCHNOTE_*`. Never add a `NEXT_PUBLIC_` prefix. `.env.example` lists names only.
 - **Service worker**: only handle same-origin GET requests, never cache `/api/` requests or mutations, never cache `/version.json` or `/sw.js`, and never cache cross-origin responses. Unhashed `/pdfjs/` files are network-first so a Safari 16 home-screen app does not keep an old PDF worker.
-- **Headers**: keep the service worker uncached (`Cache-Control: no-store`) and serve the manifest with the correct content type. Keep `/version.json` uncached as well, and never let the service worker store it. Add a Content-Security-Policy if the app gains network features.
+- **Headers**: keep the service worker uncached (`Cache-Control: no-store`) and serve the manifest with the correct content type. Keep `/version.json` uncached as well, and never let the service worker store it. The Content-Security-Policy lives in `src/lib/content-security-policy.ts`. `connect-src` must allow Microsoft login, Graph, and the OneDrive/SharePoint hosts used by `/content` redirects and upload sessions.
 - Sketchnotes are personal. Do not add analytics or upload scans anywhere without an explicit user action.
 
 ## 3. Domain ontology and ubiquitous language

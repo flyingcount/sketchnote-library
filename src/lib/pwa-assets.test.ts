@@ -116,10 +116,14 @@ describe("version endpoint headers", () => {
 
   it("sets a Content-Security-Policy that keeps Azure hosts off the browser", () => {
     const config = readFileSync(path.join(root, "next.config.ts"), "utf8");
+    const policy = readFileSync(path.join(root, "src/lib/content-security-policy.ts"), "utf8");
     expect(config).toContain("Content-Security-Policy");
-    expect(config).toContain("connect-src 'self'");
-    expect(config).toContain("https://graph.microsoft.com");
-    expect(config).toContain("https://login.microsoftonline.com");
-    expect(config).not.toContain("openai.azure.com");
+    expect(config).toContain("CONTENT_SECURITY_POLICY");
+    expect(policy).toContain("connect-src 'self'");
+    expect(policy).toContain("https://graph.microsoft.com");
+    expect(policy).toContain("https://login.microsoftonline.com");
+    expect(policy).toContain("https://*.sharepoint.com");
+    expect(policy).toContain("https://*.files.1drv.com");
+    expect(policy).not.toContain("openai.azure.com");
   });
 });
