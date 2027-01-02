@@ -54,6 +54,11 @@ ${source}
 `;
 }
 
+/** Azure mode asks for the same outline JSON, including optional structure. */
+export function buildAzurePastePrompt(input: PastePromptInput): string {
+  return buildPasteHandoffPrompt(input);
+}
+
 export interface PdfPromptInput {
   extractedText: string;
   fileName?: string;

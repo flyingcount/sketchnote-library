@@ -770,7 +770,7 @@ Use **one** of these two portals. Pick the one that matches what you see after y
 2. Open the **sketchnote-openai** resource or its project. If you see a **New Foundry** toggle, either position is fine; follow the labels that match.
 3. Open **Deployments**, or **Models + endpoints**, or **Models**.
 4. Click **Deploy model** → **Deploy base model**.
-5. Search for **gpt-4.1-mini** and select it. If that model is missing in your region, choose **gpt-4o-mini** and write that down.
+5. Search for **gpt-4.1-mini** and select it. If that model is missing in your region, choose **gpt-4o-mini** and write that down. Azure currently lists **gpt-4.1-mini** as deprecated, with retirement on **14 April 2027**. Existing Azure customers can still deploy it until then. The app calls the deployment name `sketchnote-mini`, not the catalogue model name.
 6. Click **Confirm**.
 7. Set **Deployment name** to `sketchnote-mini`. The app will call this name, not the model’s catalogue name.
 8. Set **Deployment type** to **Global Standard** (or **Standard** if Global is not offered).
@@ -808,7 +808,12 @@ Use **one** of these two portals. Pick the one that matches what you see after y
    | `SKETCHNOTE_GENERATOR_PASSPHRASE` | Passphrase |
    | `SKETCHNOTE_GENERATOR_COOKIE_SECRET` | Cookie secret |
 
-6. Do **not** add these names with a `NEXT_PUBLIC_` prefix. That prefix would publish them to every visitor’s browser.
+6. Do **not** add these names with a `NEXT_PUBLIC_` prefix. That prefix would publish them to every visitor’s browser. The five names must match exactly, including capital letters:
+   - `SKETCHNOTE_AZURE_OPENAI_ENDPOINT`
+   - `SKETCHNOTE_AZURE_OPENAI_API_KEY`
+   - `SKETCHNOTE_AZURE_OPENAI_DEPLOYMENT`
+   - `SKETCHNOTE_GENERATOR_PASSPHRASE`
+   - `SKETCHNOTE_GENERATOR_COOKIE_SECRET`
 7. After all five are saved, open **Deployments**.
 8. Open the latest Production deployment, click the **⋯** menu, and click **Redeploy**. Confirm.
 9. Wait until the redeploy status is **Ready**.

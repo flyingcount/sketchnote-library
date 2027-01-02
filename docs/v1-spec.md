@@ -122,7 +122,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 ## 5f. Phase 5A: Generate outline from pasted text (handoff)
 
 - New route `/generate` (`src/app/generate/page.tsx`, `src/components/generate-app.tsx`), linked from the section nav and precached by the service worker so the page opens offline.
-- Handoff uses Paul’s own Gemini or Copilot account. There is no Azure setup, API key, passphrase, or `/api/generate` route.
+- Handoff uses Paul’s own Gemini or Copilot account. Phase 5A itself added no Azure setup, API key, passphrase, or `/api/generate` route.
 - The app builds a prompt that asks for the stable outline JSON (title, 5 to 8 ideas, links, flow, and an optional `structure`) and a compact Palette catalogue (`id`, `label`, `category`, `tags`). Icon image bytes are not included. The structure names a sketchnote layout such as sequence, timeline, journey, growth, decline, analysis, or radial, with a reason and a drawing hint.
 - **Copy prompt for Gemini** and **Copy prompt for Copilot** copy the prompt during the tap, before any IndexedDB wait. The clipboard write is checked. **Open Gemini** or **Open Copilot** appears only after a confirmed copy, and opens `https://gemini.google.com/app` or `https://copilot.microsoft.com/` in a new tab (`target="_blank"`, `rel="noopener noreferrer"`). If clipboard access fails, the prompt stays in a selectable box with **Copy prompt** and **Select all**.
 - **Paste the answer** parses tolerantly: Markdown fences and surrounding prose are stripped, missing `iconId` is allowed, invalid answers show a try-again prompt, and a title plus 5 to 8 bullets can become a simple linear outline. **Clear answer and outline** empties the answer and outline, keeps the source and prompt, and asks for a second tap only when an outline is showing. Reading a different answer replaces the old outline.
@@ -137,6 +137,16 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - If the extract is nearly empty, Generate shows **This PDF has no selectable text. Try local text reading, or paste the article.** Local reading reuses the existing on-device OCR helper.
 - A YouTube URL is parsed on the device. The Gemini prompt contains the canonical watch link and asks Gemini to use the video. The Copilot prompt contains the link and reminds the user they can paste the transcript. **Paste the transcript** is always available. Handoff does not call a transcript server.
 - The in-progress draft also stores extracted PDF text, the PDF file name, the YouTube URL, and any pasted transcript.
+
+## 5h. Phase 5C: Optional Azure outline from pasted text
+
+- Azure Generate is optional. If the five `SKETCHNOTE_*` server env vars are missing, Generate still offers Gemini and Copilot and explains that Azure setup is not finished.
+- Server routes: `GET /api/generate/status`, `POST /api/generate/unlock`, `POST /api/generate/lock`, `POST /api/generate/outline`. Status never returns the key, endpoint, or passphrase.
+- Unlock sets an `HttpOnly`, `Secure` (on HTTPS), `SameSite=Lax` cookie for about 30 days. The passphrase is not stored in `localStorage` or the client bundle.
+- Outline accepts pasted text and a compact Palette catalogue. The server calls Paul’s separate Sketchnote Azure deployment, validates the JSON (retry once if needed), and returns the same outline shape as handoff, including optional `structure`. The browser then uses the same parser, icon matching, and outline screen.
+- Caps: 200 KB JSON body, 80,000 characters of text, 8 outline requests per 10 minutes and 40 per day per unlock cookie, plus a coarser per-IP cap. Logs may include status codes and token counts, never source text or secrets.
+- A Content-Security-Policy allows same-origin scripts, pdf.js/OCR workers, and the Microsoft login/Graph hosts used by OneDrive. The browser is not allowed to call `*.openai.azure.com`.
+- Azure PDF, YouTube, and chunking stay out of this phase. Handoff PDF and YouTube stay as in 5B.
 
 ## 6. Data model
 

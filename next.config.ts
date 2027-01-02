@@ -28,7 +28,7 @@ function loadBuildInfo(): BuildInfo {
   }
   return {
     name: "Sketchnote Library",
-    version: "1.1.5",
+    version: "1.1.6",
     builtAt: "",
     commit: "dev",
   };
@@ -69,6 +69,50 @@ const nextConfig: NextConfig = {
       {
         source: "/manifest.webmanifest",
         headers: [{ key: "Content-Type", value: "application/manifest+json" }],
+      },
+      {
+        source: "/",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: blob:",
+              "font-src 'self' data:",
+              "connect-src 'self' https://login.microsoftonline.com https://login.live.com https://graph.microsoft.com",
+              "worker-src 'self' blob:",
+              "frame-src 'self' https://login.microsoftonline.com https://login.live.com",
+              "form-action 'self' https://login.microsoftonline.com https://login.live.com",
+              "base-uri 'self'",
+              "object-src 'none'",
+              "frame-ancestors 'self'",
+            ].join("; "),
+          },
+        ],
+      },
+      {
+        source: "/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: blob:",
+              "font-src 'self' data:",
+              "connect-src 'self' https://login.microsoftonline.com https://login.live.com https://graph.microsoft.com",
+              "worker-src 'self' blob:",
+              "frame-src 'self' https://login.microsoftonline.com https://login.live.com",
+              "form-action 'self' https://login.microsoftonline.com https://login.live.com",
+              "base-uri 'self'",
+              "object-src 'none'",
+              "frame-ancestors 'self'",
+            ].join("; "),
+          },
+        ],
       },
     ];
   },

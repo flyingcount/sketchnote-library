@@ -27,9 +27,12 @@ describe("Generate handoff UI", () => {
     expect(read("src/lib/generate-prompt.ts")).toContain("https://copilot.microsoft.com/");
     expect(app).toContain("Copy prompt");
     expect(app).toContain("Select all");
-    expect(app).not.toContain("Generate with Azure");
+    expect(app).toContain("Generate with Azure");
+    expect(app).toContain("fetchGenerateStatus");
     expect(app).not.toMatch(/AZURE_OPENAI|SKETCHNOTE_AZURE|api[_-]?key/i);
-    expect(app).not.toContain("/api/generate");
+    expect(read("src/lib/generate-azure-client.ts")).toContain("/api/generate/status");
+    expect(read("src/lib/generate-azure-client.ts")).toContain("/api/generate/outline");
+    expect(read("src/lib/generate-azure-client.ts")).not.toMatch(/SKETCHNOTE_AZURE|OPENAI_API_KEY|openai\.azure\.com/i);
   });
 
   it("saves the in-progress draft through the store and restores it on open", () => {
@@ -84,5 +87,16 @@ describe("Generate handoff UI", () => {
     expect(persistIndex).toBeGreaterThan(copyIndex);
     expect(app).toContain("copiedTarget &&");
     expect(app).not.toContain("void startHandoff");
+  });
+
+  it("explains missing Azure setup and still offers Gemini and Copilot", () => {
+    const app = read("src/components/generate-app.tsx");
+    expect(app).toContain("generate-azure-setup");
+    expect(app).toContain("AZURE_SETUP_MISSING_MESSAGE");
+    expect(app).toContain("Copy prompt for Gemini");
+    expect(app).toContain("Copy prompt for Copilot");
+    expect(app).toContain("generate-azure-unlock");
+    expect(app).toContain("Generate outline");
+    expect(app).toContain("parseHandoffAnswer(result.answer)");
   });
 });
