@@ -101,9 +101,33 @@ async function writeWithClipboardApi(text: string, clipboard: ClipboardLike | un
   return false;
 }
 
+const CLIPBOARD_WAIT_MS = 700;
+
+function settleWithin(promise: Promise<boolean>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (value: boolean) => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(false), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        finish(value);
+      },
+      () => {
+        clearTimeout(timer);
+        finish(false);
+      },
+    );
+  });
+}
+
 /**
- * Start the clipboard write during the tap. execCommand runs first, synchronously.
- * writeText is also started before this function awaits anything.
+ * Start the clipboard write during the tap. writeText is started before any await.
+ * A hung clipboard promise must not freeze the Copy button on Android.
  */
 export async function copyTextDuringTap(
   text: string,
@@ -115,9 +139,13 @@ export async function copyTextDuringTap(
     ? clipboard.writeText(text).then(() => true).catch(() => false)
     : Promise.resolve(false);
   const syncOk = copyTextSync(text, doc);
-  const writeOk = await writePromise;
-  if (syncOk || writeOk) return true;
-  return writeWithClipboardApi(text, clipboard);
+  if (syncOk) {
+    void writePromise;
+    return true;
+  }
+  const writeOk = await settleWithin(writePromise, CLIPBOARD_WAIT_MS);
+  if (writeOk) return true;
+  return settleWithin(writeWithClipboardApi(text, clipboard), CLIPBOARD_WAIT_MS);
 }
 
 /** Copy text. Tries the tap-safe path used by Generate. */

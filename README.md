@@ -130,7 +130,7 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - **Generate (`/generate`):** tap **Generate** in the top bar. Paste a short article or notes, then tap **Copy prompt for Gemini** or **Copy prompt for Copilot**. After it says **Copied ✓**, tap **Open Gemini** or **Open Copilot**.
 - The app copies a ready-made prompt first. It opens Gemini or Copilot only after the copy succeeds. You paste the prompt there, copy the answer, come back, and paste it into **Paste the answer**.
 - No Azure setup, API key, or passphrase is needed. You use the Gemini or Copilot account you already have.
-- If the iPad cannot copy automatically, the prompt stays on screen with **Copy prompt** and **Select all**.
+- If the phone or iPad cannot copy automatically, the prompt stays on screen with **Copy prompt** and **Select all**. The Copy button still finishes, even if the phone clipboard does not answer.
 - If you leave Generate to use Gemini or Copilot, the draft stays on this device. Opening Generate again brings the paste, prompt, and answer back.
 
 ### Phase 5B: Article PDF and YouTube
@@ -166,7 +166,7 @@ These steps work only after Phase 5C is merged, the site has updated, and you ha
 
 1. Open Sketchnote Library and tap **Generate**.
 2. If a banner says **A newer version is available — Reload**, tap **Reload**.
-3. Tap **About** and check that **Version** is **1.1.9** or newer. Tap **Close**.
+3. Tap **About** and check that **Version** is **1.1.10** or newer. Tap **Close**.
 4. On **Generate**, find **Generate with Azure**.
 5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
 6. Type your generator passphrase and tap **Unlock**.
@@ -308,7 +308,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.9** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.10** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -406,7 +406,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.6** | Optional Azure Generate can outline pasted text after a passphrase unlock. Gemini and Copilot still work with no Azure setup. |
 | **1.1.7** | OneDrive sync can download and upload files again after the browser security policy blocked Microsoft’s file hosts. |
 | **1.1.8** | Azure Generate can outline a PDF or YouTube transcript, and long sources are read in parts. |
-| **1.1.9 (this release)** | Generate draws a one-page layout preview with Radial, Linear flow, and Grid templates, Palette icons, and zoom. |
+| **1.1.9** | Generate draws a one-page layout preview with Radial, Linear flow, and Grid templates, Palette icons, and zoom. |
+| **1.1.10 (this release)** | Copy prompt for Gemini or Copilot finishes on Android even if the phone clipboard write never answers. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

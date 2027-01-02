@@ -102,6 +102,8 @@ describe("Generate handoff UI", () => {
     expect(copyIndex).toBeGreaterThan(-1);
     expect(persistIndex).toBeGreaterThan(copyIndex);
     expect(app).toContain("copiedTarget &&");
+    expect(app).toContain("syncVisibleSource");
+    expect(read("src/lib/generate-handoff.ts")).toContain("CLIPBOARD_WAIT_MS");
     expect(app).not.toContain("void startHandoff");
   });
 
