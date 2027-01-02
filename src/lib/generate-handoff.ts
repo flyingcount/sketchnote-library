@@ -135,9 +135,14 @@ export async function copyTextDuringTap(
   doc: CopyDocumentLike | undefined = defaultDocument(),
 ): Promise<boolean> {
   if (!text) return false;
-  const writePromise = clipboard?.writeText
-    ? clipboard.writeText(text).then(() => true).catch(() => false)
-    : Promise.resolve(false);
+  let writePromise: Promise<boolean> = Promise.resolve(false);
+  try {
+    if (clipboard?.writeText) {
+      writePromise = clipboard.writeText(text).then(() => true).catch(() => false);
+    }
+  } catch {
+    writePromise = Promise.resolve(false);
+  }
   const syncOk = copyTextSync(text, doc);
   if (syncOk) {
     void writePromise;

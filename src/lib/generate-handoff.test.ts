@@ -84,6 +84,20 @@ describe("copyTextDuringTap", () => {
     expect(area.value).toBe("manual prompt");
   });
 
+  it("still copies when writeText throws during the tap", async () => {
+    const { doc } = fakeDoc(true);
+    const copied = await copyTextDuringTap(
+      "android prompt",
+      {
+        writeText: () => {
+          throw new Error("clipboard blocked");
+        },
+      },
+      doc,
+    );
+    expect(copied).toBe(true);
+  });
+
   it("still finishes when writeText never settles, if the tap copy already worked", async () => {
     const { doc } = fakeDoc(true);
     const copied = await copyTextDuringTap(

@@ -86,6 +86,7 @@ export function GenerateApp() {
   const [status, setStatus] = useState("");
   const [tabBlocked, setTabBlocked] = useState<HandoffTarget | null>(null);
   const [copiedTarget, setCopiedTarget] = useState<HandoffTarget | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfEmpty, setPdfEmpty] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
@@ -187,16 +188,21 @@ export function GenerateApp() {
     }
   };
 
+  const noteCopyProblem = (message: string) => {
+    setStatus(message);
+    setCopyFeedback(message);
+  };
+
   const buildPrompt = (target: HandoffTarget): string | null => {
     const current = sessionRef.current;
     if (current.sourceKind === "pdf") {
       if (!current.extractedText.trim() || isPdfTextTooEmpty(current.extractedText)) {
-        setStatus(EMPTY_PDF_TEXT_MESSAGE);
+        noteCopyProblem(EMPTY_PDF_TEXT_MESSAGE);
         setPdfEmpty(true);
         return null;
       }
       if (isSourceTooLong(current.extractedText)) {
-        setStatus(sourceTooLongMessage());
+        noteCopyProblem(sourceTooLongMessage());
         return null;
       }
       return buildPdfHandoffPrompt({
@@ -208,12 +214,12 @@ export function GenerateApp() {
     if (current.sourceKind === "youtube") {
       const videoId = parseYouTubeVideoId(current.youtubeUrl);
       if (!videoId) {
-        setStatus(invalidYouTubeMessage());
+        noteCopyProblem(invalidYouTubeMessage());
         return null;
       }
       const youtubeUrl = canonicalYouTubeUrl(videoId);
       if (current.transcriptText.trim() && isSourceTooLong(current.transcriptText)) {
-        setStatus(sourceTooLongMessage());
+        noteCopyProblem(sourceTooLongMessage());
         return null;
       }
       return buildYoutubeHandoffPrompt({
@@ -225,11 +231,11 @@ export function GenerateApp() {
     }
     const source = current.sourceText;
     if (!source.trim()) {
-      setStatus(emptyPasteMessage());
+      noteCopyProblem(emptyPasteMessage());
       return null;
     }
     if (isSourceTooLong(source)) {
-      setStatus(sourceTooLongMessage());
+      noteCopyProblem(sourceTooLongMessage());
       return null;
     }
     return buildPasteHandoffPrompt({ sourceText: source, catalogue });
@@ -250,27 +256,37 @@ export function GenerateApp() {
   };
 
   const copyPromptFor = async (target: HandoffTarget) => {
-    syncVisibleSource();
-    const prompt = buildPrompt(target);
-    if (!prompt) {
+    try {
+      syncVisibleSource();
+      const prompt = buildPrompt(target);
+      if (!prompt) {
+        setCopiedTarget(null);
+        return;
+      }
+      setTabBlocked(null);
+      // Copy during this tap, before any setState, IndexedDB await, or new tab.
+      const copied = await copyTextDuringTap(prompt);
+      setCopiedTarget(copied ? target : null);
+      const message = copied
+        ? `${COPIED_LABEL} ${pasteInstruction(handoffAppName(target))}`
+        : CLIPBOARD_BLOCKED_MESSAGE;
+      setStatus(message);
+      setCopyFeedback(message);
+      try {
+        await persist({
+          ...sessionRef.current,
+          prompt,
+          lastHandoff: target,
+          copyFallback: !copied,
+          parseError: null,
+        });
+      } catch {
+        // The prompt was already copied or shown. A draft save failure should not hide that.
+      }
+    } catch (error) {
+      const detail = error instanceof Error && error.message ? error.message : "Could not copy the prompt.";
       setCopiedTarget(null);
-      return;
-    }
-    setTabBlocked(null);
-    // Copy during this tap, before any IndexedDB await or new tab.
-    const copied = await copyTextDuringTap(prompt);
-    setCopiedTarget(copied ? target : null);
-    await persist({
-      ...sessionRef.current,
-      prompt,
-      lastHandoff: target,
-      copyFallback: !copied,
-      parseError: null,
-    });
-    if (copied) {
-      setStatus(`${COPIED_LABEL} ${pasteInstruction(handoffAppName(target))}`);
-    } else {
-      setStatus(CLIPBOARD_BLOCKED_MESSAGE);
+      noteCopyProblem(`Could not copy the prompt. ${detail}`);
     }
   };
 
@@ -804,6 +820,11 @@ export function GenerateApp() {
                   Clear draft
                 </button>
               </div>
+              {copyFeedback && (
+                <p role="status" data-testid="generate-copy-feedback" className="mt-3 text-sm font-medium text-ink">
+                  {copyFeedback}
+                </p>
+              )}
               {copiedTarget && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <a
