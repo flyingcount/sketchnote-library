@@ -127,8 +127,8 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 
 ### Phase 5A: Generate an outline with Gemini or Copilot
 
-- **Generate (`/generate`):** tap **Generate** in the top bar. Paste a short article or notes, then tap **Summarise with Gemini** or **Summarise with Copilot**.
-- The app copies a ready-made prompt and opens Gemini or Copilot in a new tab. You paste the prompt there, copy the answer, come back, and paste it into **Paste the answer**.
+- **Generate (`/generate`):** tap **Generate** in the top bar. Paste a short article or notes, then tap **Copy prompt for Gemini** or **Copy prompt for Copilot**. After it says **Copied ✓**, tap **Open Gemini** or **Open Copilot**.
+- The app copies a ready-made prompt first. It opens Gemini or Copilot only after the copy succeeds. You paste the prompt there, copy the answer, come back, and paste it into **Paste the answer**.
 - No Azure setup, API key, or passphrase is needed. You use the Gemini or Copilot account you already have.
 - If the iPad cannot copy automatically, the prompt stays on screen with **Copy prompt** and **Select all**.
 - If you leave Generate to use Gemini or Copilot, the draft stays on this device. Opening Generate again brings the paste, prompt, and answer back.
@@ -147,17 +147,19 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 3. Tap the file button and choose a PDF. On the iPad, this opens the Files app.
 4. Wait until the app says it read the text, or until it says the PDF has no selectable text.
 5. If it has no selectable text, tap **Try local text reading**, or tap **Paste the article** and paste the words yourself.
-6. Tap **Summarise with Gemini** or **Summarise with Copilot**.
-7. Paste the prompt, copy the answer, come back, paste the answer, and tap **Read the outline**.
+6. Tap **Copy prompt for Gemini** or **Copy prompt for Copilot**. Wait until the button says **Copied ✓**.
+7. Tap **Open Gemini** or **Open Copilot**. Press and hold the message box, tap **Paste**, and send it.
+8. Copy the answer, come back, paste the answer, and tap **Read the outline**.
 
 ## Summarise a YouTube video
 
 1. Open Sketchnote Library and tap **Generate**.
 2. Tap **YouTube**.
 3. Paste the video link.
-4. Tap **Summarise with Gemini** if you want Gemini to try the video from the link.
-5. Tap **Summarise with Copilot** if you want Copilot to try the link. If Copilot cannot read the video, paste the transcript into **Paste the transcript**, then summarise again.
-6. Copy the answer, come back, paste it into **Paste the answer**, and tap **Read the outline**.
+4. Tap **Copy prompt for Gemini** if you want Gemini to try the video from the link. Wait until it says **Copied ✓**.
+5. Tap **Open Gemini**. Press and hold the message box and tap **Paste**. The pasted text should be the long prompt, not only the YouTube link.
+6. Or tap **Copy prompt for Copilot**, then **Open Copilot**. If Copilot cannot read the video, paste the transcript into **Paste the transcript**, copy the prompt again, then open Copilot.
+7. Copy the answer, come back, paste it into **Paste the answer**, and tap **Read the outline**.
 
 ## Summarise pasted text with Gemini or Copilot
 
@@ -168,14 +170,14 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.1** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.2** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
-8. Tap **Summarise with Gemini** or **Summarise with Copilot**.
-9. If a new tab opens, go to that tab. If the iPad asks you to sign in to Gemini or Copilot, sign in with your own account.
-10. If the prompt was copied, tap the message box in Gemini or Copilot, then tap **Paste**, then send it.
-11. If Sketchnote Library says it could not copy automatically, go back to Sketchnote Library, tap **Select all**, copy the prompt yourself, then paste it into Gemini or Copilot.
+8. Tap **Copy prompt for Gemini** or **Copy prompt for Copilot**.
+9. Wait until the button says **Copied ✓**. If it does not, tap **Select all**, copy the prompt yourself.
+10. Tap **Open Gemini** or **Open Copilot**. If the iPad asks you to sign in, sign in with your own account.
+11. Press and hold the message box, tap **Paste**, then send it. The paste should be the long prompt, not an old YouTube link.
 12. Wait for the answer. Select the answer and copy it.
 13. Come back to Sketchnote Library. The Generate page should still show your paste. If the app reloaded, open **Generate** again; the draft comes back.
 14. Tap **Paste the answer**, paste the answer, then tap **Read the outline**.
@@ -188,8 +190,8 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
 4. Tap **Generate** in the top bar. If you do not see it, swipe the top bar sideways.
 5. Tap **Paste the text** and paste a short article.
-6. Tap **Summarise with Gemini** or **Summarise with Copilot**.
-7. Paste the prompt into that app, send it, and copy the answer.
+6. Tap **Copy prompt for Gemini** or **Copy prompt for Copilot**. Wait until it says **Copied ✓**.
+7. Tap **Open Gemini** or **Open Copilot**. Press and hold the message box, tap **Paste**, send it, and copy the answer.
 8. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and tap **Read the outline**.
 
 ### Windows PC
@@ -199,8 +201,8 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 3. If a banner says **A newer version is available — Reload**, click **Reload**.
 4. Click **Generate** in the top bar.
 5. Click the **Paste the text** box and paste a short article.
-6. Click **Summarise with Gemini** or **Summarise with Copilot**.
-7. Paste the prompt into that site, send it, and copy the answer.
+6. Click **Copy prompt for Gemini** or **Copy prompt for Copilot**. Wait until it says **Copied ✓**.
+7. Click **Open Gemini** or **Open Copilot**. Paste the prompt, send it, and copy the answer.
 8. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and click **Read the outline**.
 
 ## Practise drawing your icons
@@ -257,7 +259,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **Phase 4D** | One-tap ink recolouring on the Icon Palette, PowerPoint-ready SVG download, and bulk ZIP export of the icons currently showing. |
 | **Phase 4E** | Visual vocabulary practice at `/practice`: recall and sketch your own Palette icons, reveal the drawing, and repeat the tricky ones. |
 | **Phase 5A** | Generate an outline from pasted text with Gemini or Copilot. No Azure setup, key, or server. |
-| **Phase 5B (this release)** | The same handoff flow also accepts an article PDF and a YouTube video. |
+| **Phase 5B** | The same handoff flow also accepts an article PDF and a YouTube video. |
+| **1.1.2 (this release)** | Copy the Generate prompt first, then open Gemini or Copilot, so the paste is the full prompt. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
