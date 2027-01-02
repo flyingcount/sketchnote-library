@@ -181,6 +181,16 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - Deleting the saved sketchnote also deletes and tombstones its linked draft.
 - Saving works offline and syncs later. The existing 24-hour Microsoft refresh-token **Sign in again** flow is unchanged. The CSP still allows the OneDrive download and upload hosts.
 
+## 5m. Phase 5H: Draft to draw on paper
+
+- **Draw on paper** opens a light draft from the current layout edits. Idea phrases are copied unchanged.
+- Paper size is A4 or US Letter, portrait or landscape. Millimetres come from the Cheat-sheet paper sizes.
+- The draft shows light dashed guide boxes, numbered ideas, short phrases, icon suggestions, and the structure drawing hint, with room to write.
+- Options: faint guides, outline only, and a checklist of ideas.
+- **Print** uses the browser print dialog and print CSS, including iPad Safari 16 and Android share-to-print. **Download PDF** and **Download PNG** save the draft.
+- **Reference view** shows large text for a phone or tablet beside the paper and requests a screen wake lock where the browser supports it.
+- Phase 5G save, export, and OneDrive sync stay unchanged.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)

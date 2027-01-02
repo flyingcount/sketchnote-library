@@ -119,4 +119,21 @@ textarea {
     break-after: auto;
     page-break-after: auto;
   }
+
+  body.paper-draft-open > :not(.paper-draft-print-copy) {
+    display: none !important;
+  }
+
+  body.paper-draft-open .paper-draft-print-copy {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+
+.paper-draft-print-copy {
+  display: none;
 }
