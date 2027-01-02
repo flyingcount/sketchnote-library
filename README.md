@@ -125,6 +125,58 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - **Practice again** puts that icon back a few cards later, so tricky drawings come round again in the same session. At the end you can tap **Practice the tricky ones again**.
 - Practice scores stay on this device only. They are **not** copied into backups and **not** synced to OneDrive.
 
+### Phase 5A: Generate an outline with Gemini or Copilot
+
+- **Generate (`/generate`):** tap **Generate** in the top bar. Paste a short article or notes, then tap **Summarise with Gemini** or **Summarise with Copilot**.
+- The app copies a ready-made prompt and opens Gemini or Copilot in a new tab. You paste the prompt there, copy the answer, come back, and paste it into **Paste the answer**.
+- No Azure setup, API key, or passphrase is needed. You use the Gemini or Copilot account you already have.
+- If the iPad cannot copy automatically, the prompt stays on screen with **Copy prompt** and **Select all**.
+- If you leave Generate to use Gemini or Copilot, the draft stays on this device. Opening Generate again brings the paste, prompt, and answer back.
+
+## Summarise pasted text with Gemini or Copilot
+
+These steps work on iPad, Android, and Windows. You do not need Azure.
+
+### iPad
+
+1. Connect the iPad to Wi-Fi or mobile data.
+2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
+3. If a banner says **A newer version is available — Reload**, tap **Reload**.
+4. Tap **About** and check that **Version** is **1.1.0** or newer. Tap **Close**.
+5. Tap **Generate** in the top bar.
+6. Tap the **Paste the text** box.
+7. Paste a short article or your notes. Keep it shorter than a very long chapter.
+8. Tap **Summarise with Gemini** or **Summarise with Copilot**.
+9. If a new tab opens, go to that tab. If the iPad asks you to sign in to Gemini or Copilot, sign in with your own account.
+10. If the prompt was copied, tap the message box in Gemini or Copilot, then tap **Paste**, then send it.
+11. If Sketchnote Library says it could not copy automatically, go back to Sketchnote Library, tap **Select all**, copy the prompt yourself, then paste it into Gemini or Copilot.
+12. Wait for the answer. Select the answer and copy it.
+13. Come back to Sketchnote Library. The Generate page should still show your paste. If the app reloaded, open **Generate** again; the draft comes back.
+14. Tap **Paste the answer**, paste the answer, then tap **Read the outline**.
+15. Read the title and the key ideas. If the answer was not usable, tap **Copy try-again prompt**, paste that into Gemini or Copilot, and try once more.
+
+### Android phone
+
+1. Connect the phone to Wi-Fi or mobile data.
+2. Open Sketchnote Library. Hold the phone in portrait.
+3. If a banner says **A newer version is available — Reload**, tap **Reload**.
+4. Tap **Generate** in the top bar. If you do not see it, swipe the top bar sideways.
+5. Tap **Paste the text** and paste a short article.
+6. Tap **Summarise with Gemini** or **Summarise with Copilot**.
+7. Paste the prompt into that app, send it, and copy the answer.
+8. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and tap **Read the outline**.
+
+### Windows PC
+
+1. Connect the computer to the internet.
+2. Open Sketchnote Library in Chrome or Edge.
+3. If a banner says **A newer version is available — Reload**, click **Reload**.
+4. Click **Generate** in the top bar.
+5. Click the **Paste the text** box and paste a short article.
+6. Click **Summarise with Gemini** or **Summarise with Copilot**.
+7. Paste the prompt into that site, send it, and copy the answer.
+8. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and click **Read the outline**.
+
 ## Practise drawing your icons
 
 1. Open Sketchnote Library.
@@ -177,7 +229,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **Phase 4B** | Built-in camera scanner: photograph a paper page, drag the four corners, straighten and clean it, and save it into the library. |
 | **Phase 4C** | Notebooks / Collections: group sketchnotes into notebooks such as Books, Meetings, Talks, and Music, and filter the gallery by notebook. |
 | **Phase 4D** | One-tap ink recolouring on the Icon Palette, PowerPoint-ready SVG download, and bulk ZIP export of the icons currently showing. |
-| **Phase 4E (this release)** | Visual vocabulary practice at `/practice`: recall and sketch your own Palette icons, reveal the drawing, and repeat the tricky ones. |
+| **Phase 4E** | Visual vocabulary practice at `/practice`: recall and sketch your own Palette icons, reveal the drawing, and repeat the tricky ones. |
+| **Phase 5A (this release)** | Generate an outline from pasted text with Gemini or Copilot. No Azure setup, key, or server. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
@@ -221,8 +274,8 @@ If you do not see **Add to Home Screen**, scroll further down the Share list and
 Use **About** when a phone, iPad, or computer looks older than another device, or after a fix has been published.
 
 1. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
-2. Look at the top bar. You will see **Library**, **Palette**, **Cheat-sheets**, and **Practice**.
-3. Tap **About**. It is the button immediately to the right of **Practice**. On the library page you can also tap **Backup**, then **About this app**.
+2. Look at the top bar. You will see **Library**, **Palette**, **Cheat-sheets**, **Practice**, and **Generate**.
+3. Tap **About**. It is the button immediately to the right of **Generate**. On the library page you can also tap **Backup**, then **About this app**.
 4. A box opens. On a phone it slides up from the bottom. Read the four lines:
    - **App** — Sketchnote Library
    - **Version** — the version number of this copy
@@ -238,7 +291,7 @@ If a banner near the bottom says **A newer version is available — Reload**, ta
 
 ### If two devices show different versions
 
-1. On each device, open the library and tap **About** (immediately to the right of **Practice**).
+1. On each device, open the library and tap **About** (immediately to the right of **Generate**).
 2. Compare **Version**, **Built**, and **Commit**. The older **Built** time is the older copy.
 3. On the older device, connect to Wi-Fi or mobile data.
 4. Tap **Check for updates**. If the banner appears, tap **Reload**.
@@ -253,7 +306,7 @@ Use these steps when a new version has been published and this device still look
 1. Connect the iPad or iPhone to Wi-Fi or mobile data.
 2. Open Sketchnote Library from the Home Screen icon, or from Safari.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. If there is no banner, tap **About** (immediately to the right of **Practice**), then tap **Check for updates**.
+4. If there is no banner, tap **About** (immediately to the right of **Generate**), then tap **Check for updates**.
 5. After it reloads, tap **About** again and check **Version**, **Built**, and **Commit**. Then tap **Close**.
 6. If it still looks old, close the app fully: swipe up from the bottom of the screen (or double-click the Home button), then swipe the Sketchnote Library card up and away.
 7. Open **Safari** (the blue compass icon).
@@ -268,7 +321,7 @@ These steps do not delete your sketchnotes.
 1. Connect to Wi-Fi or mobile data.
 2. Open Sketchnote Library from the Home Screen icon, or from Chrome.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. If there is no banner, tap **About** (immediately to the right of **Practice**), then tap **Check for updates**.
+4. If there is no banner, tap **About** (immediately to the right of **Generate**), then tap **Check for updates**.
 5. After it reloads, tap **About** again and check the version. Then tap **Close**.
 6. If it still looks old, close the app fully from the recent-apps screen, then open it again and repeat steps 3 to 5.
 
@@ -277,7 +330,7 @@ These steps do not delete your sketchnotes.
 1. Connect to the internet.
 2. Open Sketchnote Library in the browser, or from the installed app icon.
 3. If a banner says **A newer version is available — Reload**, click **Reload**.
-4. If there is no banner, click **About** (immediately to the right of **Practice**), then click **Check for updates**.
+4. If there is no banner, click **About** (immediately to the right of **Generate**), then click **Check for updates**.
 5. After it reloads, click **About** again and check the version. Then click **Close**.
 6. If it still looks old, refresh the page (Ctrl+R on Windows, Command+R on a Mac), then click **About** once more.
 
@@ -390,6 +443,7 @@ Importing merges: new sketchnotes, notebooks, and snipped icons are added, and i
 - [docs/v1-spec.md](docs/v1-spec.md): the v1 specification, architecture, phases, data model, and non-goals.
 - [SKILLS.md](SKILLS.md): engineering and coding-agent guidelines for this repo.
 - [docs/v2-enhancements-plan.md](docs/v2-enhancements-plan.md): the phased v2 enhancements plan (auto-sync, camera scanner, notebooks, icon recolouring + SVG and ZIP export, practice mode) for coding agents.
+- [docs/plans/ai-sketchnote-generator-plan.md](docs/plans/ai-sketchnote-generator-plan.md): the Phase 5 Generate plan. Phases 5A and 5B are handoff with Gemini or Copilot and need no Azure setup.
 
 ## License
 

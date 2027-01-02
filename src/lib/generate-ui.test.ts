@@ -1,0 +1,34 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = path.resolve(import.meta.dirname, "../..");
+const read = (...parts: string[]) => readFileSync(path.join(root, ...parts), "utf8");
+
+describe("Generate handoff UI", () => {
+  it("offers Gemini and Copilot with no Azure setup, key, or server route", () => {
+    const app = read("src/components/generate-app.tsx");
+    const page = read("src/app/generate/page.tsx");
+    expect(page).toContain("GenerateApp");
+    expect(app).toContain("Summarise with Gemini");
+    expect(app).toContain("Summarise with Copilot");
+    expect(app).toContain("Paste the answer");
+    expect(app).toContain('target="_blank"');
+    expect(app).toContain('rel="noopener noreferrer"');
+    expect(read("src/lib/generate-prompt.ts")).toContain("https://gemini.google.com/app");
+    expect(read("src/lib/generate-prompt.ts")).toContain("https://copilot.microsoft.com/");
+    expect(app).toContain("Copy prompt");
+    expect(app).toContain("Select all");
+    expect(app).not.toContain("Generate with Azure");
+    expect(app).not.toMatch(/AZURE_OPENAI|SKETCHNOTE_AZURE|api[_-]?key/i);
+    expect(app).not.toContain("/api/generate");
+  });
+
+  it("saves the in-progress draft through the store and restores it on open", () => {
+    const app = read("src/components/generate-app.tsx");
+    expect(app).toContain("getGenerateSession");
+    expect(app).toContain("putGenerateSession");
+    expect(app).toContain("pagehide");
+    expect(app).toContain("visibilitychange");
+  });
+});

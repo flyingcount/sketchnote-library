@@ -54,14 +54,16 @@ describe("service worker", () => {
     expect(existsSync(pub("offline.html"))).toBe(true);
   });
 
-  it("precaches the viewer, Icon Palette, Cheat-sheets, and Practice for offline use", () => {
+  it("precaches the viewer, Icon Palette, Cheat-sheets, Practice, and Generate for offline use", () => {
     expect(sw).toContain('precachePage(cache, "/view")');
     expect(sw).toContain('precachePage(cache, "/palette")');
     expect(sw).toContain('precachePage(cache, "/cheatsheet")');
     expect(sw).toContain('precachePage(cache, "/practice")');
+    expect(sw).toContain('precachePage(cache, "/generate")');
     expect(sw).toContain('url.pathname === "/palette"');
     expect(sw).toContain('url.pathname === "/cheatsheet"');
     expect(sw).toContain('url.pathname === "/practice"');
+    expect(sw).toContain('url.pathname === "/generate"');
     expect(sw).toContain('path.startsWith("/ocr/")');
     expect(sw).toContain('type.includes("text/html")');
   });

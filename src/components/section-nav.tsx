@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Dumbbell, NotebookPen, Printer, Shapes } from "lucide-react";
+import { Dumbbell, NotebookPen, Printer, Shapes, Sparkles } from "lucide-react";
 import { AboutButton } from "./about-dialog";
 
-/** Top navigation between Library, Icon Palette, Printable Cheat-sheets, and Practice. */
-export function SectionNav({ current }: { current: "library" | "palette" | "cheatsheet" | "practice" }) {
+/** Top navigation between Library, Icon Palette, Printable Cheat-sheets, Practice, and Generate. */
+export function SectionNav({ current }: { current: "library" | "palette" | "cheatsheet" | "practice" | "generate" }) {
   const item = (active: boolean) =>
     `tap flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 text-sm font-medium whitespace-nowrap ${
       active ? "bg-[#f7f2e7] text-header" : "text-[#f7f2e7] hover:bg-header-soft"
@@ -27,6 +27,10 @@ export function SectionNav({ current }: { current: "library" | "palette" | "chea
       <Link href="/practice" className={item(current === "practice")} aria-current={current === "practice" ? "page" : undefined} data-testid="nav-practice">
         <Dumbbell aria-hidden className="h-4 w-4 shrink-0" />
         <span>Practice</span>
+      </Link>
+      <Link href="/generate" className={item(current === "generate")} aria-current={current === "generate" ? "page" : undefined} data-testid="nav-generate">
+        <Sparkles aria-hidden className="h-4 w-4 shrink-0" />
+        <span>Generate</span>
       </Link>
       <AboutButton className={item(false)} />
     </nav>

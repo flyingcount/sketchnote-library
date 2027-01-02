@@ -6,13 +6,14 @@
  * cloud-sync store (for example Supabase) can be added later behind the same interface.
  */
 import { readBlobBytes } from "./blob-bytes";
+import { coerceGenerateSession, GENERATE_SESSION_ID, type GenerateSession } from "./generate-session";
 import { isValidISODate, kindForMime, normalizeTags, titleFromFilename, todayISODate } from "./library";
 import { normalizeCategory } from "./palette";
 import { clearLocalTombstone, recordLocalDeletion } from "./onedrive-tombstones";
 import type { Notebook, NotebookPatch, Sketchnote, SketchnotePatch, SnippedIcon, SnippedIconPatch } from "./types";
 
 export const DB_NAME = "sketchnote-library";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const STORES = {
   sketchnotes: "sketchnotes",
@@ -22,6 +23,8 @@ export const STORES = {
   snippedIcons: "snipped_icons",
   /** Phase 4C notebooks / collections. */
   notebooks: "notebooks",
+  /** Phase 5A in-progress Generate draft. Not synced and not included in backups. */
+  generateSession: "generate_session",
 } as const;
 
 const MAX_NOTEBOOK_NAME = 80;
@@ -123,6 +126,12 @@ export interface SketchnoteStore {
    * Housekeeping only: does not bump `updatedAt`.
    */
   reconcileNotebookLinks(): Promise<void>;
+  /** Phase 5A: read the in-progress Generate draft, if one was saved. */
+  getGenerateSession(): Promise<GenerateSession | null>;
+  /** Phase 5A: save the in-progress Generate draft on this device. */
+  putGenerateSession(session: GenerateSession): Promise<GenerateSession>;
+  /** Phase 5A: drop the in-progress Generate draft. */
+  clearGenerateSession(): Promise<void>;
 }
 
 interface BlobRecord {
@@ -426,6 +435,9 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
           }
           if (!db.objectStoreNames.contains(STORES.notebooks)) {
             db.createObjectStore(STORES.notebooks, { keyPath: "id" });
+          }
+          if (!db.objectStoreNames.contains(STORES.generateSession)) {
+            db.createObjectStore(STORES.generateSession, { keyPath: "id" });
           }
         };
         req.onsuccess = () => {
@@ -900,6 +912,28 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
   async putSyncedNotebook(notebook: Notebook): Promise<void> {
     await this.putNotebook(notebook);
     clearLocalTombstone("notebook", notebook.id);
+  }
+
+  async getGenerateSession(): Promise<GenerateSession | null> {
+    const row = await this.readOne<unknown>(STORES.generateSession, GENERATE_SESSION_ID);
+    return row === undefined ? null : coerceGenerateSession(row);
+  }
+
+  async putGenerateSession(session: GenerateSession): Promise<GenerateSession> {
+    const next = coerceGenerateSession({ ...session, id: GENERATE_SESSION_ID });
+    if (!next) throw new Error("Could not save the Generate draft.");
+    const db = await this.open();
+    const tx = db.transaction(STORES.generateSession, "readwrite");
+    tx.objectStore(STORES.generateSession).put(next);
+    await transactionDone(tx);
+    return next;
+  }
+
+  async clearGenerateSession(): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(STORES.generateSession, "readwrite");
+    tx.objectStore(STORES.generateSession).delete(GENERATE_SESSION_ID);
+    await transactionDone(tx);
   }
 
   /** List icons snipped from one sketchnote. */
