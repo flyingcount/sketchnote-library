@@ -106,6 +106,23 @@ describe("Generate Azure handlers", () => {
     expect(await locked.json()).toEqual({ error: UNLOCK_FIRST_MESSAGE });
   });
 
+  it("logs a short outline failure reason without the source text", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const cookie = await unlockCookie();
+    const empty = await handleGenerateOutline(
+      request("/api/generate/outline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ text: "   " }),
+      }),
+      { env, fetchImpl: async () => new Response("no", { status: 500 }) },
+    );
+    expect(empty.status).toBe(400);
+    const logged = info.mock.calls.map((call) => String(call[0])).join("\n");
+    expect(logged).toContain('"reason":"empty_text"');
+    expect(logged).not.toContain("Hello notes");
+  });
+
   it("returns a validated outline from a fake Azure fetch after unlock", async () => {
     const cookie = await unlockCookie();
     const fetchImpl: typeof fetch = async (_input, init) => {

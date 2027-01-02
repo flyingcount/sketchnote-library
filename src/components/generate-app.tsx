@@ -58,6 +58,14 @@ import {
 } from "@/lib/generate-prompt";
 import { isSourceTooLong } from "@/lib/generate-outline";
 import { EMPTY_PDF_TEXT_MESSAGE, extractPdfText, isPdfTextTooEmpty } from "@/lib/generate-pdf";
+import {
+  azureSourceCaption,
+  PDF_FILE_UNREADABLE_MESSAGE,
+  pdfReadProgressLabel,
+  pdfTextIsReady,
+  resolveLocalAzureSource,
+} from "@/lib/generate-azure-source";
+import { describePdfOpenError } from "@/lib/pdf-errors";
 import { canonicalYouTubeUrl, invalidYouTubeMessage, parseYouTubeVideoId } from "@/lib/generate-youtube";
 import {
   clearAnswerAndOutline,
@@ -67,7 +75,7 @@ import {
   type GenerateSession,
   type GenerateSourceKind,
 } from "@/lib/generate-session";
-import { validateUpload } from "@/lib/files";
+import { snapshotUploadFile, validateGeneratePdf } from "@/lib/files";
 import { runOcrOnBlob } from "@/lib/ocr-client";
 import { getStore } from "@/lib/storage";
 import type { SnippedIcon } from "@/lib/types";
@@ -216,6 +224,15 @@ export function GenerateApp() {
   const noteCopyProblem = (message: string) => {
     setStatus(message);
     setCopyFeedback(message);
+  };
+
+  const noteAzureProblem = (message: string) => {
+    setStatus(message);
+    setAzureFeedback(message);
+  };
+
+  const notePdfProgress = (message: string) => {
+    setStatus(message);
   };
 
   const buildPrompt = (target: HandoffTarget): string | null => {
@@ -429,31 +446,54 @@ export function GenerateApp() {
     }
   };
 
+  const readPdfIntoDraft = async (file: File) => {
+    const extracted = await extractPdfText(file, (page, total) => {
+      notePdfProgress(pdfReadProgressLabel(page, total));
+    });
+    const empty = isPdfTextTooEmpty(extracted.text);
+    setPdfEmpty(empty);
+    await persist({
+      ...sessionRef.current,
+      sourceKind: "pdf",
+      pdfFileName: file.name || "article.pdf",
+      extractedText: extracted.text,
+      prompt: "",
+    });
+    const message = empty ? EMPTY_PDF_TEXT_MESSAGE : `Read the text from ${file.name || "the PDF"} on this device.`;
+    setStatus(message);
+    if (empty) setAzureFeedback(message);
+    else setAzureFeedback("");
+    return extracted.text;
+  };
+
   const pickPdf = async (file: File | undefined) => {
     if (!file) return;
     setPdfBusy(true);
     setPdfEmpty(false);
+    setAzureFeedback("");
+    notePdfProgress("Reading PDF...");
     try {
-      const check = await validateUpload(file);
-      if (!check.ok || check.mimeType !== "application/pdf") {
-        setStatus(check.ok ? "Choose a PDF file." : `${file.name} ${check.reason}.`);
+      let snapshot: File;
+      try {
+        snapshot = await snapshotUploadFile(file);
+      } catch {
+        pdfFileRef.current = null;
+        noteAzureProblem(PDF_FILE_UNREADABLE_MESSAGE);
         return;
       }
-      pdfFileRef.current = file;
-      const extracted = await extractPdfText(file);
-      const empty = isPdfTextTooEmpty(extracted.text);
-      setPdfEmpty(empty);
-      await persist({
-        ...sessionRef.current,
-        sourceKind: "pdf",
-        pdfFileName: file.name,
-        extractedText: extracted.text,
-        prompt: "",
-      });
-      setStatus(empty ? EMPTY_PDF_TEXT_MESSAGE : `Read the text from ${file.name} on this device.`);
-    } catch {
+      const check = await validateGeneratePdf(snapshot);
+      if (!check.ok || check.mimeType !== "application/pdf") {
+        const message = check.ok ? "Choose a PDF file." : `${snapshot.name} ${check.reason}.`;
+        noteAzureProblem(message);
+        setStatus(message);
+        return;
+      }
+      pdfFileRef.current = snapshot;
+      await readPdfIntoDraft(snapshot);
+    } catch (err) {
       setPdfEmpty(true);
-      setStatus(EMPTY_PDF_TEXT_MESSAGE);
+      const message = `The PDF reader could not read this file because ${describePdfOpenError(err)}.`;
+      noteAzureProblem(message);
     } finally {
       setPdfBusy(false);
     }
@@ -487,7 +527,7 @@ export function GenerateApp() {
 
   const unlockAzure = async () => {
     if (!online) {
-      setStatus(OFFLINE_MESSAGE);
+      noteAzureProblem(OFFLINE_MESSAGE);
       return;
     }
     setAzureBusy(true);
@@ -495,7 +535,7 @@ export function GenerateApp() {
       const result = await unlockGenerate(azurePassphrase);
       if (!result.ok) {
         setAzureUnlocked(false);
-        setStatus(result.error);
+        noteAzureProblem(result.error);
         return;
       }
       setAzureUnlocked(true);
@@ -520,63 +560,74 @@ export function GenerateApp() {
   };
 
   const azureSourceText = async (): Promise<string | null> => {
+    syncVisibleSource();
     const current = sessionRef.current;
-    if (current.sourceKind === "pdf") {
-      if (!current.extractedText.trim() || isPdfTextTooEmpty(current.extractedText)) {
-        setStatus(EMPTY_PDF_TEXT_MESSAGE);
+    const resolved = resolveLocalAzureSource(current, { pdfBusy });
+    if (!resolved.ok) {
+      if (resolved.pdfEmpty) {
+        const file = pdfFileRef.current;
+        if (file) {
+          setPdfBusy(true);
+          try {
+            const text = await readPdfIntoDraft(file);
+            if (pdfTextIsReady(text)) return text;
+          } catch (err) {
+            noteAzureProblem(`The PDF reader could not read this file because ${describePdfOpenError(err)}.`);
+            return null;
+          } finally {
+            setPdfBusy(false);
+          }
+        }
         setPdfEmpty(true);
+        noteAzureProblem(EMPTY_PDF_TEXT_MESSAGE);
         return null;
       }
-      return current.extractedText;
-    }
-    if (current.sourceKind === "youtube") {
-      const videoId = parseYouTubeVideoId(current.youtubeUrl);
-      if (!videoId) {
-        setStatus(invalidYouTubeMessage());
-        return null;
-      }
-      if (current.transcriptText.trim()) return current.transcriptText;
-      setStatus("Looking for the YouTube transcript…");
-      setAzureFeedback("");
-      const fetched = await requestYoutubeTranscriptFromBrowser(canonicalYouTubeUrl(videoId));
-      if (!fetched.ok) {
-        setTranscriptHelp(true);
-        setAzureFeedback(YOUTUBE_TRANSCRIPT_STEPS);
-        setStatus(YOUTUBE_TRANSCRIPT_STEPS);
-        window.setTimeout(() => {
-          transcriptRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-          transcriptRef.current?.focus();
-        }, 50);
-        return null;
-      }
-      setTranscriptHelp(false);
-      setAzureFeedback("");
-      await persist({
-        ...sessionRef.current,
-        transcriptText: fetched.transcript,
-        sourceKind: "youtube",
-      });
-      return fetched.transcript;
-    }
-    if (!current.sourceText.trim()) {
-      setStatus(emptyPasteMessage());
+      noteAzureProblem(resolved.message);
       return null;
     }
-    return current.sourceText;
+    if (resolved.kind !== "youtube" || !("needsTranscript" in resolved && resolved.needsTranscript)) {
+      return resolved.text;
+    }
+    const videoId = parseYouTubeVideoId(current.youtubeUrl);
+    if (!videoId) {
+      noteAzureProblem(invalidYouTubeMessage());
+      return null;
+    }
+    setStatus("Looking for the YouTube transcript…");
+    setAzureFeedback("");
+    const fetched = await requestYoutubeTranscriptFromBrowser(canonicalYouTubeUrl(videoId));
+    if (!fetched.ok) {
+      setTranscriptHelp(true);
+      noteAzureProblem(YOUTUBE_TRANSCRIPT_STEPS);
+      window.setTimeout(() => {
+        transcriptRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        transcriptRef.current?.focus();
+      }, 50);
+      return null;
+    }
+    setTranscriptHelp(false);
+    setAzureFeedback("");
+    await persist({
+      ...sessionRef.current,
+      transcriptText: fetched.transcript,
+      sourceKind: "youtube",
+    });
+    return fetched.transcript;
   };
 
   const generateWithAzure = async () => {
     if (!online) {
-      setStatus(OFFLINE_MESSAGE);
+      noteAzureProblem(OFFLINE_MESSAGE);
       return;
     }
     setAzureBusy(true);
     setConfirmClearAnswer(false);
+    setAzureFeedback("");
     try {
       const text = await azureSourceText();
       if (!text) return;
       if (isAzureTextTooLong(text) || azureJobTooLarge(text)) {
-        setStatus(isAzureTextTooLong(text) ? TEXT_TOO_LONG_MESSAGE : AZURE_JOB_TOO_LONG_MESSAGE);
+        noteAzureProblem(isAzureTextTooLong(text) ? TEXT_TOO_LONG_MESSAGE : AZURE_JOB_TOO_LONG_MESSAGE);
         return;
       }
       const chunks = splitAzureChunks(text);
@@ -593,6 +644,7 @@ export function GenerateApp() {
             if (part.error === "Unlock Generate with your passphrase." || part.error === "Unlock Generate first.") {
               setAzureUnlocked(false);
             }
+            noteAzureProblem(part.error);
             showParseResult(part.error);
             return;
           }
@@ -605,6 +657,7 @@ export function GenerateApp() {
         if (result.error === "Unlock Generate with your passphrase." || result.error === "Unlock Generate first.") {
           setAzureUnlocked(false);
         }
+        noteAzureProblem(result.error);
         showParseResult(result.error);
         return;
       }
@@ -618,6 +671,7 @@ export function GenerateApp() {
           parseNotice: null,
           usedBulletFallback: false,
         });
+        noteAzureProblem("The outline came back unreadable. Try again.");
         showParseResult("The outline came back unreadable. Try again.");
         return;
       }
@@ -631,8 +685,10 @@ export function GenerateApp() {
         parseNotice: parsed.notice,
         usedBulletFallback: parsed.usedBulletFallback,
       });
+      setAzureFeedback("");
       showParseResult(parsed.notice ?? "Outline ready.");
     } catch {
+      noteAzureProblem("The outline came back unreadable. Try again.");
       showParseResult("The outline came back unreadable. Try again.");
     } finally {
       setAzureBusy(false);
@@ -750,13 +806,19 @@ export function GenerateApp() {
                     accept=".pdf,application/pdf"
                     className="mt-3 block w-full text-sm"
                     onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      void pickPdf(file);
+                      const input = event.currentTarget;
+                      const file = input.files?.[0];
+                      void pickPdf(file).finally(() => {
+                        input.value = "";
+                      });
                     }}
                   />
                   {session.pdfFileName && <p className="mt-2 text-sm">Chosen file: {session.pdfFileName}</p>}
-                  {pdfBusy && <p className="mt-2 text-sm text-ink-soft">Reading the PDF…</p>}
+                  {pdfBusy && (
+                    <p className="mt-2 text-sm text-ink-soft" data-testid="generate-pdf-progress">
+                      {status || "Reading PDF..."}
+                    </p>
+                  )}
                   {session.extractedText && !pdfEmpty && (
                     <textarea
                       data-testid="generate-pdf-text"
@@ -937,9 +999,14 @@ export function GenerateApp() {
                   </button>
                 </form>
               )}
-              {azureConfigured && azureUnlocked && azureBusy && (
+              {azureConfigured && azureUnlocked && (
+                <p className="mt-3 text-sm text-ink-soft" data-testid="generate-azure-source">
+                  {azureSourceCaption(session)}
+                </p>
+              )}
+              {azureConfigured && azureUnlocked && (azureBusy || pdfBusy) && (
                 <p className="mt-3 text-sm font-medium" data-testid="generate-azure-progress" aria-live="polite">
-                  {status}
+                  {status || (pdfBusy ? "Reading PDF..." : "Asking Azure…")}
                 </p>
               )}
               {azureConfigured && azureUnlocked && (
@@ -948,10 +1015,10 @@ export function GenerateApp() {
                     type="button"
                     data-testid="generate-azure-outline"
                     className="tap rounded-xl bg-accent px-4 font-semibold text-white"
-                    disabled={azureBusy}
+                    disabled={azureBusy || pdfBusy}
                     onClick={() => void generateWithAzure()}
                   >
-                    {azureBusy ? status || "Asking Azure…" : "Generate outline"}
+                    {azureBusy || pdfBusy ? status || "Asking Azure…" : "Generate outline"}
                   </button>
                   <button
                     type="button"
@@ -969,14 +1036,16 @@ export function GenerateApp() {
                   <p role="status" className="text-sm font-medium text-ink">
                     {azureFeedback}
                   </p>
-                  <button
-                    type="button"
-                    data-testid="generate-azure-gemini"
-                    className="tap mt-3 rounded-xl bg-accent px-4 font-semibold text-white"
-                    onClick={() => void copyPromptFor("gemini")}
-                  >
-                    Copy prompt for Gemini
-                  </button>
+                  {azureFeedback === YOUTUBE_TRANSCRIPT_STEPS && (
+                    <button
+                      type="button"
+                      data-testid="generate-azure-gemini"
+                      className="tap mt-3 rounded-xl bg-accent px-4 font-semibold text-white"
+                      onClick={() => void copyPromptFor("gemini")}
+                    >
+                      Copy prompt for Gemini
+                    </button>
+                  )}
                 </div>
               )}
             </section>

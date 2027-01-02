@@ -20,8 +20,8 @@ describe("Azure chunking", () => {
     expect(chunks.every((chunk) => chunk.length <= 12_000)).toBe(true);
   });
 
-  it("labels progress as Reading part N of M", () => {
-    expect(chunkProgressLabel(2, 5)).toBe("Reading part 2 of 5");
+  it("labels progress as Asking Azure chunk N of M", () => {
+    expect(chunkProgressLabel(2, 5)).toBe("Asking Azure... chunk 2 of 5");
   });
 
   it("rejects a source that needs more than the chunk cap", () => {

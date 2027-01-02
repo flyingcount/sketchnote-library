@@ -68,5 +68,28 @@ export async function validateUpload(file: File): Promise<UploadCheck> {
   return { ok: true, mimeType: sniffed };
 }
 
+/**
+ * Generate PDFs from Android pickers sometimes arrive with no .pdf name and a
+ * generic type such as application/octet-stream. Trust the %PDF signature.
+ */
+export async function validateGeneratePdf(file: File): Promise<UploadCheck> {
+  if (file.size <= 0) return { ok: false, reason: "is empty" };
+  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, reason: "is larger than 200 MB" };
+  const head = await readBlobBytes(file, 0, 16);
+  if (sniffMimeType(head) === "application/pdf") return { ok: true, mimeType: "application/pdf" };
+  const basics = checkUploadBasics(file);
+  if (!basics.ok) return basics;
+  return { ok: false, reason: "does not look like a real PDF" };
+}
+
+/** Copy the picked bytes at once so Android cannot empty the File after the picker closes. */
+export async function snapshotUploadFile(file: File, fallbackName = "article.pdf"): Promise<File> {
+  const { readBlobArrayBuffer } = await import("./blob-bytes");
+  const buffer = await readBlobArrayBuffer(file);
+  const name = file.name?.trim() || fallbackName;
+  const type = file.type && file.type !== "application/octet-stream" ? file.type : "application/pdf";
+  return new File([buffer], name, { type, lastModified: file.lastModified || Date.now() });
+}
+
 /** Largest backup file accepted on import. */
 export const MAX_BACKUP_BYTES = 1024 * 1024 * 1024;

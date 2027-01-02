@@ -134,7 +134,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 
 - Generate accepts three sources: pasted text, an article PDF, or a YouTube link.
 - PDF files go through `validateUpload`. Text is extracted on the device with pdf.js `getTextContent()` via the existing Safari 16 `openPdf` path. The PDF bytes are not uploaded.
-- If the extract is nearly empty, Generate shows **This PDF has no selectable text. Try local text reading, or paste the article.** Local reading reuses the existing on-device OCR helper.
+- If the extract is nearly empty, Generate shows **This PDF is scanned images with no text layer. Try local text reading, or paste the article.** Local reading reuses the existing on-device OCR helper.
 - A YouTube URL is parsed on the device. The Gemini prompt contains the canonical watch link and asks Gemini to use the video. The Copilot prompt contains the link and reminds the user they can paste the transcript. **Paste the transcript** is always available. Handoff does not call a transcript server.
 - The in-progress draft also stores extracted PDF text, the PDF file name, the YouTube URL, and any pasted transcript.
 
@@ -153,7 +153,8 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - Azure Generate reuses the 5B PDF text extract. The PDF bytes are not uploaded.
 - A picture-only PDF still shows the local OCR or paste fallback.
 - `POST /api/generate/youtube-transcript` tries YouTube’s public watch page and player endpoint, including auto-generated captions and other languages. It may send a normal browser user agent and YouTube’s public consent cookie. It does not use proxies, signed-in cookies, or paid caption services. Failures log a short reason such as `blocked`, `no_captions`, or `parse_error`, never the transcript. If captions are missing, Generate shows tap-by-tap steps under the Azure button and offers Gemini.
-- Long sources are split on the device. The browser asks Azure for notes on each part, shows **Reading part 2 of 5**, then asks for one outline from those notes. Each part counts toward the 5C rate limit. Sources that need more than 5 parts, or more than about 20,000 input tokens, are refused with a plain too-long message.
+- Long sources are split on the device. The browser asks Azure for notes on each part, shows **Asking Azure... chunk 2 of 5**, then asks for one outline from those notes. Each part counts toward the 5C rate limit. Sources that need more than 5 parts, or more than about 20,000 input tokens, are refused with a plain too-long message.
+- Azure Generate uses the selected source tab. A loaded PDF is sent only while **Article PDF** is selected, and never falls through to YouTube. Android pickers may omit the `.pdf` name; Generate still accepts a file whose first bytes are `%PDF`. The picked bytes are copied before the file input is cleared. Progress such as **Reading PDF... page 3 of 20** and any error appear directly under the Azure button. Outline failures log a short reason code, never the source text.
 - The final outline uses the same JSON shape, structure suggestion, parser, and outline screen as handoff. Chunk notes and the merge step keep numbered list items instead of collapsing them.
 - The Content-Security-Policy still allows the OneDrive download and upload hosts from 1.1.7.
 
