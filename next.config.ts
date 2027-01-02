@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
+import { CONTENT_SECURITY_POLICY } from "./src/lib/content-security-policy";
 
 type BuildInfo = {
   name: string;
@@ -28,13 +29,15 @@ function loadBuildInfo(): BuildInfo {
   }
   return {
     name: "Sketchnote Library",
-    version: "1.1.6",
+    version: "1.1.7",
     builtAt: "",
     commit: "dev",
   };
 }
 
 const buildInfo = loadBuildInfo();
+
+const cspHeader = { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY };
 
 const nextConfig: NextConfig = {
   env: {
@@ -71,48 +74,13 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Content-Type", value: "application/manifest+json" }],
       },
       {
+        // Next.js does not treat "/" as matched by "/:path*", so both sources share one policy.
         source: "/",
-        headers: [
-          {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob:",
-              "font-src 'self' data:",
-              "connect-src 'self' https://login.microsoftonline.com https://login.live.com https://graph.microsoft.com",
-              "worker-src 'self' blob:",
-              "frame-src 'self' https://login.microsoftonline.com https://login.live.com",
-              "form-action 'self' https://login.microsoftonline.com https://login.live.com",
-              "base-uri 'self'",
-              "object-src 'none'",
-              "frame-ancestors 'self'",
-            ].join("; "),
-          },
-        ],
+        headers: [cspHeader],
       },
       {
         source: "/:path*",
-        headers: [
-          {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob:",
-              "font-src 'self' data:",
-              "connect-src 'self' https://login.microsoftonline.com https://login.live.com https://graph.microsoft.com",
-              "worker-src 'self' blob:",
-              "frame-src 'self' https://login.microsoftonline.com https://login.live.com",
-              "form-action 'self' https://login.microsoftonline.com https://login.live.com",
-              "base-uri 'self'",
-              "object-src 'none'",
-              "frame-ancestors 'self'",
-            ].join("; "),
-          },
-        ],
+        headers: [cspHeader],
       },
     ];
   },

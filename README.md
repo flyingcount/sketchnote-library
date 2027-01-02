@@ -155,7 +155,7 @@ These steps work only after Phase 5C is merged, the site has updated, and you ha
 
 1. Open Sketchnote Library and tap **Generate**.
 2. If a banner says **A newer version is available — Reload**, tap **Reload**.
-3. Tap **About** and check that **Version** is **1.1.6** or newer. Tap **Close**.
+3. Tap **About** and check that **Version** is **1.1.7** or newer. Tap **Close**.
 4. On **Generate**, find **Generate with Azure**.
 5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
 6. Type your generator passphrase and tap **Unlock**.
@@ -294,7 +294,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.6** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.7** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -389,7 +389,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.3** | Read the outline always shows the outline or a clear error, and scrolls it into view on a phone. |
 | **1.1.4** | Generate suggests an overall sketchnote structure, with a reason and a drawing hint for paper. |
 | **1.1.5** | Clear the Generate answer and outline without losing the source or prompt, then read a new answer. |
-| **1.1.6 (this release)** | Optional Azure Generate can outline pasted text after a passphrase unlock. Gemini and Copilot still work with no Azure setup. |
+| **1.1.6** | Optional Azure Generate can outline pasted text after a passphrase unlock. Gemini and Copilot still work with no Azure setup. |
+| **1.1.7 (this release)** | OneDrive sync can download and upload files again after the browser security policy blocked Microsoft’s file hosts. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

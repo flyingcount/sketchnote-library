@@ -145,7 +145,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - Unlock sets an `HttpOnly`, `Secure` (on HTTPS), `SameSite=Lax` cookie for about 30 days. The passphrase is not stored in `localStorage` or the client bundle.
 - Outline accepts pasted text and a compact Palette catalogue. The server calls Paul’s separate Sketchnote Azure deployment, validates the JSON (retry once if needed), and returns the same outline shape as handoff, including optional `structure`. The browser then uses the same parser, icon matching, and outline screen.
 - Caps: 200 KB JSON body, 80,000 characters of text, 8 outline requests per 10 minutes and 40 per day per unlock cookie, plus a coarser per-IP cap. Logs may include status codes and token counts, never source text or secrets.
-- A Content-Security-Policy allows same-origin scripts, pdf.js/OCR workers, and the Microsoft login/Graph hosts used by OneDrive. The browser is not allowed to call `*.openai.azure.com`.
+- A Content-Security-Policy allows same-origin scripts, pdf.js/OCR workers, Microsoft login/Graph hosts, and the OneDrive/SharePoint download and upload hosts that Graph redirects to. The browser is not allowed to call `*.openai.azure.com`. Version 1.1.7 restored those OneDrive file hosts after 1.1.6 blocked them.
 - Azure PDF, YouTube, and chunking stay out of this phase. Handoff PDF and YouTube stay as in 5B.
 
 ## 6. Data model
