@@ -2,7 +2,7 @@
  *
  * Sketchnotes themselves live in IndexedDB, so the app works offline once its shell is
  * cached. This worker:
- * - precaches the app shell, viewer, Icon Palette, Cheat-sheets, Practice, manifest, icons, offline
+ * - precaches the app shell, viewer, Icon Palette, Cheat-sheets, Practice, Generate, manifest, icons, offline
  *   page and the pdf.js worker;
  * - serves pages network-first, falling back to the cached page, then /offline.html;
  * - caches hashed Next.js scripts and styles as they load;
@@ -11,7 +11,7 @@
  * - ignores non-GET requests and anything cross-origin, and never caches /api/ requests.
  */
 
-const VERSION = "v7";
+const VERSION = "v8";
 const STATIC_CACHE = "skl-static-" + VERSION;
 const PAGE_CACHE = "skl-pages-" + VERSION;
 const OFFLINE_PAGE = "/offline.html";
@@ -57,6 +57,7 @@ self.addEventListener("install", (event) => {
           precachePage(cache, "/palette"),
           precachePage(cache, "/cheatsheet"),
           precachePage(cache, "/practice"),
+          precachePage(cache, "/generate"),
         ]),
       )
       .then(() => self.skipWaiting()),
@@ -158,6 +159,10 @@ async function pageNetworkFirst(request, url) {
     if (!cached && url.pathname === "/practice") {
       // Practice is one page; icons are read from IndexedDB on the device.
       cached = (await cache.match("/practice")) || (await (await caches.open(STATIC_CACHE)).match("/practice"));
+    }
+    if (!cached && url.pathname === "/generate") {
+      // Generate is one page; the in-progress draft is read from IndexedDB on the device.
+      cached = (await cache.match("/generate")) || (await (await caches.open(STATIC_CACHE)).match("/generate"));
     }
     if (!cached && url.pathname === "/palette") {
       // The Icon Palette is one page; icons are read from IndexedDB on the device.

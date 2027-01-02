@@ -33,11 +33,11 @@ function openRaw(): Promise<IDBDatabase> {
 }
 
 describe("IndexedDB store", () => {
-  it("creates the sketchnote stores, the reserved snipped_icons store, and notebooks", async () => {
+  it("creates the sketchnote stores, the reserved snipped_icons store, notebooks, and the Generate draft store", async () => {
     await store.list();
     const db = await openRaw();
     expect([...db.objectStoreNames].sort()).toEqual(
-      [STORES.files, STORES.notebooks, STORES.sketchnotes, STORES.snippedIcons, STORES.thumbnails].sort(),
+      [STORES.files, STORES.generateSession, STORES.notebooks, STORES.sketchnotes, STORES.snippedIcons, STORES.thumbnails].sort(),
     );
     db.close();
   });
@@ -199,7 +199,7 @@ describe("backup export and import", () => {
 });
 
 describe("notebooks and IndexedDB v2", () => {
-  it("upgrades a v1 database to v2 without losing sketchnotes, files, thumbnails, or icons", async () => {
+  it("upgrades a v1 database without losing sketchnotes, files, thumbnails, or icons", async () => {
     await new Promise<void>((resolve, reject) => {
       const req = factory.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -265,7 +265,7 @@ describe("notebooks and IndexedDB v2", () => {
     expect((await upgraded.getIcon("v1-icon"))?.label).toBe("Star");
     expect(await upgraded.listNotebooks()).toEqual([]);
     const db = await openRaw();
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     expect(db.objectStoreNames.contains(STORES.notebooks)).toBe(true);
     db.close();
   });
@@ -358,7 +358,7 @@ describe("notebooks and IndexedDB v2", () => {
   });
 
   it("files a new sketchnote in the same add() write when notebookId names a living notebook", async () => {
-    expect(DB_VERSION).toBe(2);
+    expect(DB_VERSION).toBe(3);
     const now = "2026-12-28T10:00:00.000Z";
     await store.putNotebook({
       id: "nb-scan",
@@ -382,7 +382,7 @@ describe("notebooks and IndexedDB v2", () => {
     expect((await store.get(added.id))?.notebookId).toBe("nb-scan");
     expect((await store.list())[0]?.notebookId).toBe("nb-scan");
     const db = await openRaw();
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     const stored = await new Promise<unknown>((resolve, reject) => {
       const tx = db.transaction(STORES.sketchnotes, "readonly");
       const req = tx.objectStore(STORES.sketchnotes).get(added.id);
@@ -437,12 +437,12 @@ describe("notebooks and IndexedDB v2", () => {
       expect((await store.get(note.id))?.notebookId).toBeUndefined();
     }
     expect((await store.getNotebook("nb-live"))?.name).toBe("Live");
-    expect(DB_VERSION).toBe(2);
+    expect(DB_VERSION).toBe(3);
   });
 
   it("reads v2 sketchnotes stored without notebookId and still adds when the new input field is omitted", async () => {
     await new Promise<void>((resolve, reject) => {
-      const req = factory.open(DB_NAME, DB_VERSION);
+      const req = factory.open(DB_NAME, 2);
       req.onupgradeneeded = () => {
         const db = req.result;
         db.createObjectStore(STORES.sketchnotes, { keyPath: "id" });
@@ -507,8 +507,46 @@ describe("notebooks and IndexedDB v2", () => {
     expect(listed.find((note) => note.id === added.id)?.notebookId).toBeUndefined();
     expect((await opened.getNotebook("nb-v2"))?.name).toBe("Existing");
     const db = await openRaw();
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
+    expect(db.objectStoreNames.contains(STORES.generateSession)).toBe(true);
     db.close();
+  });
+
+  it("saves and restores the in-progress Generate draft without touching library notes", async () => {
+    const added = await store.add({
+      file: pdfBlob(),
+      thumbnail: null,
+      fileName: "keep.pdf",
+      mimeType: "application/pdf",
+      pageCount: 1,
+    });
+    const saved = await store.putGenerateSession({
+      id: "current",
+      sourceKind: "paste",
+      sourceText: "A short article about drawing on paper.",
+      pdfFileName: "",
+      extractedText: "",
+      youtubeUrl: "",
+      transcriptText: "",
+      prompt: "Return only one JSON object.",
+      pastedAnswer: "",
+      outline: null,
+      parseNotice: null,
+      parseError: null,
+      tryAgainPrompt: null,
+      usedBulletFallback: false,
+      lastHandoff: "gemini",
+      copyFallback: false,
+      updatedAt: "2027-01-02T08:00:00.000Z",
+    });
+    expect(saved.sourceText).toContain("drawing on paper");
+    const restored = await store.getGenerateSession();
+    expect(restored?.prompt).toBe("Return only one JSON object.");
+    expect(restored?.lastHandoff).toBe("gemini");
+    expect((await store.get(added.id))?.fileName).toBe("keep.pdf");
+    await store.clearGenerateSession();
+    expect(await store.getGenerateSession()).toBeNull();
+    expect((await store.list()).map((note) => note.id)).toEqual([added.id]);
   });
 
   it("imports a v1 backup and round-trips notebooks, dropping unknown notebook ids", async () => {

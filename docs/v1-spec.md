@@ -56,7 +56,7 @@ Layers:
 - `public/manifest.webmanifest`, icons 192/512, maskable 192/512, Apple touch icon 180.
 - iOS meta tags (`apple-mobile-web-app-capable`, `apple-mobile-web-app-title`, theme colour).
 - `public/sw.js` caches the app shell, the viewer page, pdf.js worker, and static assets; offline indicator when the device is offline. It never caches `/version.json`. Unhashed pdf.js files are fetched network-first.
-- The **About** button sits immediately to the right of **Practice** in the section navigation. Tapping it opens a dialog (a bottom sheet on a phone) with the app name, `package.json` version, build time, and short commit. **Check for updates** and the **A newer version is available — Reload** banner activate a waiting service worker, clear stale caches, and reload.
+- The **About** button sits immediately to the right of **Generate** in the section navigation. Tapping it opens a dialog (a bottom sheet on a phone) with the app name, `package.json` version, build time, and short commit. **Check for updates** and the **A newer version is available — Reload** banner activate a waiting service worker, clear stale caches, and reload.
 - Tap-by-tap install instructions for iPad/iPhone, Android, and desktop in the README, plus how to see the version and force an update.
 
 ## 4. Phase 2: Icon Sniper and Icon Palette (shipped)
@@ -119,6 +119,17 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - Optional per-icon stats use `localStorage` key `sketchnote-library.practice.stats.v1` (`{ [iconId]: { seen, missed, lastSeen } }`). They are not written to IndexedDB, backups, or OneDrive in v2.
 - No new IndexedDB stores, backup fields, or OneDrive manifest keys. `DB_VERSION` stays 2.
 
+## 5f. Phase 5A: Generate outline from pasted text (handoff)
+
+- New route `/generate` (`src/app/generate/page.tsx`, `src/components/generate-app.tsx`), linked from the section nav and precached by the service worker so the page opens offline.
+- Handoff uses Paul’s own Gemini or Copilot account. There is no Azure setup, API key, passphrase, or `/api/generate` route.
+- The app builds a prompt that asks for the stable outline JSON (title, 5 to 8 ideas, links, flow) and a compact Palette catalogue (`id`, `label`, `category`, `tags`). Icon image bytes are not included.
+- **Summarise with Gemini** and **Summarise with Copilot** copy the prompt from the tap handler and open `https://gemini.google.com/app` or `https://copilot.microsoft.com/` in a new tab (`target="_blank"`, `rel="noopener noreferrer"`). If clipboard access fails, the prompt stays in a selectable box with **Copy prompt** and **Select all**.
+- **Paste the answer** parses tolerantly: Markdown fences and surrounding prose are stripped, missing `iconId` is allowed, invalid answers show a try-again prompt, and a title plus 5 to 8 bullets can become a simple linear outline.
+- Icon matching runs on the device: exact label, then contains, then tag overlap, then category + keyword, then a labelled empty frame.
+- The in-progress draft (source, prompt, pasted answer, parsed outline) is saved in IndexedDB store `generate_session` so leaving for Gemini or Copilot, or an iPad Home Screen reload, restores the work. This draft is not synced and not included in backups.
+- IndexedDB `DB_VERSION` is 3 and adds `generate_session` only. Existing stores are left untouched. OneDrive manifests and tombstones are unchanged.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)
@@ -142,7 +153,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 | `suggestedTags` | string[]? | Phase 3: normalised tag suggestions from OCR |
 | `notebookId` | string? | Phase 4C: notebook this sketchnote belongs to; missing means Unfiled |
 
-### IndexedDB (`sketchnote-library`, version 2)
+### IndexedDB (`sketchnote-library`, version 3)
 | Object store | Key | Contents |
 | --- | --- | --- |
 | `sketchnotes` | `id` | Sketchnote metadata |
@@ -150,6 +161,7 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 | `thumbnails` | `id` | First-page thumbnail Blob (JPEG) |
 | `snipped_icons` | `id` (index `sketchnoteId`) | Reserved for Phase 2 `IconSnip` records |
 | `notebooks` | `id` | Phase 4C `Notebook` records |
+| `generate_session` | `id` (`current`) | Phase 5A in-progress Generate draft. Device-only; not synced. |
 
 ### Notebook (Phase 4C)
 `id`, `name`, optional `coverSketchnoteId`, optional `color` (`#rrggbb`), `order`, `createdAt`, `updatedAt`.

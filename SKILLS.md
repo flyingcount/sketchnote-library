@@ -44,8 +44,11 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **Icon SVG** | (Phase 4D) A PowerPoint-ready vector tracing of an IconSnip, generated on demand from the master PNG. Paths use a tight `viewBox` and a single fill; no embedded raster. |
 | **Icon ZIP** | (Phase 4D) A store-mode ZIP of the Palette icons currently visible, as PNG, SVG, or both, in the selected ink colour. |
 | **Practice** | (Phase 4E) Visual vocabulary recall of the user's own Palette icons at `/practice`. Per-icon scores live in `sketchnote-library.practice.stats.v1` and are not synced. |
+| **Generate** | (Phase 5A) `/generate` handoff: paste text, copy a prompt, open Gemini or Copilot, paste the answer back. No Azure key or server. |
+| **Handoff** | (Phase 5A) Copy-and-paste round trip with Gemini or Copilot. The app cannot type into those apps or read their screens. |
+| **Outline** | (Phase 5A) Title, 5 to 8 short ideas, links, and flow (`linear`, `radial`, or `grid`). Icon ids are matched on the device. |
 
-Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`. Palette ink preference: `sketchnote-library.palette.ink.v1`. Practice stats: `sketchnote-library.practice.stats.v1` (device-only, not synced).
+Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`, `generate_session`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`. Palette ink preference: `sketchnote-library.palette.ink.v1`. Practice stats: `sketchnote-library.practice.stats.v1` (device-only, not synced). The in-progress Generate draft lives in `generate_session` on this device only; it is not synced and not included in backups.
 
 ## 4. Testing and verification
 
@@ -66,7 +69,7 @@ Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `th
 - Support keyboard (arrow keys, Page Up / Down, Home / End, + / −) and screen readers (labels on icon buttons, `aria-pressed`, live regions for status messages).
 - Keep visible focus styles and sufficient colour contrast.
 - Layouts must work in portrait and landscape on phone, iPad, and desktop, and respect safe-area insets.
-- **Offline first**: the Library, viewer, Palette, Cheat-sheets, Practice, and the Scan page flow must open without a connection after the first visit.
+- **Offline first**: the Library, viewer, Palette, Cheat-sheets, Practice, Generate, and the Scan page flow must open without a connection after the first visit. Gemini and Copilot still need the network.
 
 ## 6. Git and pull request hygiene
 
