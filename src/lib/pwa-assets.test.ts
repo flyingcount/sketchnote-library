@@ -92,7 +92,7 @@ describe("service worker", () => {
     expect(sw).toContain('type === "SKIP_WAITING"');
     expect(sw).toContain('type === "CLEAR_CACHES"');
     expect(sw).toContain("self.skipWaiting()");
-    expect(sw).toContain('const VERSION = "v12"');
+    expect(sw).toContain('const VERSION = "v13"');
     expect(sw).toContain("self.clients.claim()");
     expect(sw).toContain("self.clients.claim()");
   });

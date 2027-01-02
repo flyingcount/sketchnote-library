@@ -37,7 +37,7 @@ describe("IndexedDB store", () => {
     await store.list();
     const db = await openRaw();
     expect([...db.objectStoreNames].sort()).toEqual(
-      [STORES.files, STORES.generateSession, STORES.notebooks, STORES.sketchnotes, STORES.snippedIcons, STORES.thumbnails].sort(),
+      [STORES.files, STORES.generateSession, STORES.generatedDrafts, STORES.notebooks, STORES.sketchnotes, STORES.snippedIcons, STORES.thumbnails].sort(),
     );
     db.close();
   });
@@ -265,7 +265,7 @@ describe("notebooks and IndexedDB v2", () => {
     expect((await upgraded.getIcon("v1-icon"))?.label).toBe("Star");
     expect(await upgraded.listNotebooks()).toEqual([]);
     const db = await openRaw();
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(4);
     expect(db.objectStoreNames.contains(STORES.notebooks)).toBe(true);
     db.close();
   });
@@ -358,7 +358,7 @@ describe("notebooks and IndexedDB v2", () => {
   });
 
   it("files a new sketchnote in the same add() write when notebookId names a living notebook", async () => {
-    expect(DB_VERSION).toBe(3);
+    expect(DB_VERSION).toBe(4);
     const now = "2026-12-28T10:00:00.000Z";
     await store.putNotebook({
       id: "nb-scan",
@@ -382,7 +382,7 @@ describe("notebooks and IndexedDB v2", () => {
     expect((await store.get(added.id))?.notebookId).toBe("nb-scan");
     expect((await store.list())[0]?.notebookId).toBe("nb-scan");
     const db = await openRaw();
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(4);
     const stored = await new Promise<unknown>((resolve, reject) => {
       const tx = db.transaction(STORES.sketchnotes, "readonly");
       const req = tx.objectStore(STORES.sketchnotes).get(added.id);
@@ -437,7 +437,7 @@ describe("notebooks and IndexedDB v2", () => {
       expect((await store.get(note.id))?.notebookId).toBeUndefined();
     }
     expect((await store.getNotebook("nb-live"))?.name).toBe("Live");
-    expect(DB_VERSION).toBe(3);
+    expect(DB_VERSION).toBe(4);
   });
 
   it("reads v2 sketchnotes stored without notebookId and still adds when the new input field is omitted", async () => {
@@ -507,9 +507,47 @@ describe("notebooks and IndexedDB v2", () => {
     expect(listed.find((note) => note.id === added.id)?.notebookId).toBeUndefined();
     expect((await opened.getNotebook("nb-v2"))?.name).toBe("Existing");
     const db = await openRaw();
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(4);
     expect(db.objectStoreNames.contains(STORES.generateSession)).toBe(true);
     db.close();
+  });
+
+  it("keeps a generated draft and deletes it with the saved sketchnote", async () => {
+    const note = await store.add({
+      file: new Blob(["png"], { type: "image/png" }),
+      thumbnail: null,
+      fileName: "generated.png",
+      mimeType: "image/png",
+      pageCount: 1,
+      title: "Generated page",
+      tags: ["generated"],
+    });
+    await store.putGeneratedDraft({
+      id: "draft-keep",
+      sketchnoteId: note.id,
+      title: "Generated page",
+      source: "Generated",
+      layout: {
+        template: "grid",
+        title: "Generated page",
+        ideas: [1, 2, 3, 4, 5].map((n) => ({
+          id: `idea-${n}`,
+          phrase: `Idea ${n}`,
+          detail: "",
+          iconHint: "",
+          iconId: null,
+        })),
+        links: [],
+        boxes: [],
+        titleBox: { x: 0, y: 0, w: 10, h: 10 },
+        positionsCustom: false,
+      },
+      createdAt: "2027-01-02T10:00:00.000Z",
+      updatedAt: "2027-01-02T10:00:00.000Z",
+    });
+    expect((await store.getGeneratedDraftForSketchnote(note.id))?.id).toBe("draft-keep");
+    await store.delete(note.id);
+    expect(await store.getGeneratedDraft("draft-keep")).toBeNull();
   });
 
   it("saves and restores the in-progress Generate draft without touching library notes", async () => {

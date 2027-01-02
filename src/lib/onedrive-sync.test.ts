@@ -580,4 +580,110 @@ describe("onedrive-sync", () => {
     expect(notebook?.color).toBe("#1e3a5f");
     expect(notebook?.coverSketchnoteId).toBeUndefined();
   });
+
+  it("syncs a generated draft to a second device and keeps a deletion deleted", async () => {
+    const drive = createFakeOneDrive();
+    const storeA = new IndexedDbSketchnoteStore(indexedDB, `draft-a-${Math.random()}`);
+    const storageA = memoryStorage();
+    const storeB = new IndexedDbSketchnoteStore(indexedDB, `draft-b-${Math.random()}`);
+    const storageB = memoryStorage();
+    const note = await storeA.add({
+      file: new Blob([PNG_BYTES], { type: "image/png" }),
+      thumbnail: null,
+      fileName: "generated.png",
+      mimeType: "image/png",
+      pageCount: 1,
+      title: "Generated page",
+      tags: ["generated"],
+    });
+    const layout = {
+      template: "linear" as const,
+      title: "Generated page",
+      ideas: [1, 2, 3, 4, 5].map((n) => ({
+        id: `idea-${n}`,
+        phrase: `Idea ${n}`,
+        detail: "",
+        iconHint: "",
+        iconId: null,
+      })),
+      links: [],
+      boxes: [1, 2, 3, 4, 5].map((n) => ({
+        id: `box-${n}`,
+        ideaId: `idea-${n}`,
+        phrase: `Idea ${n}`,
+        detail: "",
+        iconId: null,
+        iconHint: "",
+        number: n,
+        x: 40,
+        y: 120 + n * 10,
+        w: 200,
+        h: 80,
+      })),
+      titleBox: { x: 36, y: 28, w: 700, h: 64 },
+      positionsCustom: false,
+    };
+    await storeA.putGeneratedDraft({
+      id: "draft-1",
+      sketchnoteId: note.id,
+      title: "Generated page",
+      source: "Generated",
+      layout,
+      createdAt: "2027-01-02T10:00:00.000Z",
+      updatedAt: "2027-01-02T10:00:00.000Z",
+    });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeA,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageA,
+    });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeB,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageB,
+    });
+    expect((await storeB.getGeneratedDraft("draft-1"))?.title).toBe("Generated page");
+    expect(await storeB.get(note.id)).not.toBeNull();
+
+    await storeA.delete(note.id);
+    recordLocalDeletion("sketchnote", note.id, new Date().toISOString(), storageA);
+    recordLocalDeletion("generatedDraft", "draft-1", new Date().toISOString(), storageA);
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeA,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageA,
+    });
+    await syncWithOneDrive({
+      accessToken: "tok",
+      syncFolder: "Sketchnote Library",
+      store: storeB,
+      prepareFile: stubPrepare,
+      fetchFn: drive.fetchFn,
+      storage: storageB,
+    });
+    expect(await storeB.get(note.id)).toBeNull();
+    expect(await storeB.getGeneratedDraft("draft-1")).toBeNull();
+  });
+
+  it("parses a v1 manifest that has no generated drafts", () => {
+    const manifest = parseSyncManifest({
+      version: 1,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      sketchnotes: {},
+      icons: {},
+      tombstones: { sketchnotes: {}, icons: {} },
+      inboxItems: {},
+    });
+    expect(manifest.generatedDrafts).toEqual({});
+    expect(manifest.tombstones.generatedDrafts).toEqual({});
+  });
 });

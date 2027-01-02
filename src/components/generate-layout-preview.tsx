@@ -32,6 +32,9 @@ import {
   type LayoutHistory,
 } from "@/lib/generate-layout-edit";
 import type { SnippedIcon } from "@/lib/types";
+import { downloadBlob, iconDataUrls, layoutToPdfBlob, layoutToSvg, pngToThumbnail, svgToPngBlob } from "@/lib/generate-export";
+import { emitLibraryChange } from "@/lib/library-events";
+import { getStore, newId } from "@/lib/storage";
 
 const MIN_ZOOM = 0.6;
 const MAX_ZOOM = 2.2;
@@ -684,7 +687,75 @@ export function GenerateLayoutPreview({
             {editNote}
           </p>
         )}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" data-testid="generate-download-png" className="tap rounded-xl border border-line bg-white px-4 font-semibold" onClick={() => void exportLayout("png")}>
+            Download PNG
+          </button>
+          <button type="button" data-testid="generate-download-svg" className="tap rounded-xl border border-line bg-white px-4 font-semibold" onClick={() => void exportLayout("svg")}>
+            Download SVG
+          </button>
+          <button type="button" data-testid="generate-download-pdf" className="tap rounded-xl border border-line bg-white px-4 font-semibold" onClick={() => void exportLayout("pdf")}>
+            Download PDF
+          </button>
+          <button type="button" data-testid="generate-save-library" className="tap rounded-xl bg-accent px-4 font-semibold text-white" onClick={() => void saveToLibrary()}>
+            Save to library
+          </button>
+        </div>
       </div>
     </section>
   );
+
+  async function renderedSvg(): Promise<string> {
+    return layoutToSvg(layout, await iconDataUrls(icons));
+  }
+
+  async function exportLayout(kind: "png" | "svg" | "pdf") {
+    try {
+      const svg = await renderedSvg();
+      const base = (draft.title || "sketchnote").replace(/[^\w\- ]+/g, "").trim() || "sketchnote";
+      if (kind === "svg") {
+        downloadBlob(new Blob([svg], { type: "image/svg+xml" }), `${base}.svg`);
+      } else {
+        const png = await svgToPngBlob(svg, layout.width, layout.height);
+        if (kind === "png") downloadBlob(png, `${base}.png`);
+        else downloadBlob(await layoutToPdfBlob(png, layout.width, layout.height), `${base}.pdf`);
+      }
+      setEditNote(kind === "svg" ? "SVG downloaded." : kind === "png" ? "PNG downloaded." : "PDF downloaded.");
+    } catch (error) {
+      setEditNote(error instanceof Error ? error.message : "Could not export the layout.");
+    }
+  }
+
+  async function saveToLibrary() {
+    try {
+      const svg = await renderedSvg();
+      const png = await svgToPngBlob(svg, layout.width, layout.height);
+      const thumbnail = await pngToThumbnail(png);
+      const title = draft.title.trim() || "Generated sketchnote";
+      const note = await getStore().add({
+        file: png,
+        thumbnail,
+        fileName: `${title}.png`,
+        mimeType: "image/png",
+        pageCount: 1,
+        title,
+        source: "Generated",
+        tags: ["generated"],
+      });
+      const now = new Date().toISOString();
+      await getStore().putGeneratedDraft({
+        id: newId(),
+        sketchnoteId: note.id,
+        title,
+        source: "Generated",
+        layout: draft,
+        createdAt: now,
+        updatedAt: now,
+      });
+      emitLibraryChange("add");
+      setEditNote("Saved to the library. The editable draft is kept on this device and syncs with OneDrive.");
+    } catch (error) {
+      setEditNote(error instanceof Error ? error.message : "Could not save the layout.");
+    }
+  }
 }

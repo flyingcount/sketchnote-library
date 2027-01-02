@@ -7,13 +7,14 @@
  */
 import { readBlobBytes } from "./blob-bytes";
 import { coerceGenerateSession, GENERATE_SESSION_ID, type GenerateSession } from "./generate-session";
+import { coerceGeneratedDraft, type GeneratedDraft } from "./generated-draft";
 import { isValidISODate, kindForMime, normalizeTags, titleFromFilename, todayISODate } from "./library";
 import { normalizeCategory } from "./palette";
 import { clearLocalTombstone, recordLocalDeletion } from "./onedrive-tombstones";
 import type { Notebook, NotebookPatch, Sketchnote, SketchnotePatch, SnippedIcon, SnippedIconPatch } from "./types";
 
 export const DB_NAME = "sketchnote-library";
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 export const STORES = {
   sketchnotes: "sketchnotes",
@@ -25,6 +26,8 @@ export const STORES = {
   notebooks: "notebooks",
   /** Phase 5A in-progress Generate draft. Not synced and not included in backups. */
   generateSession: "generate_session",
+  /** Phase 5G editable generated layouts. */
+  generatedDrafts: "generated_drafts",
 } as const;
 
 const MAX_NOTEBOOK_NAME = 80;
@@ -132,6 +135,12 @@ export interface SketchnoteStore {
   putGenerateSession(session: GenerateSession): Promise<GenerateSession>;
   /** Phase 5A: drop the in-progress Generate draft. */
   clearGenerateSession(): Promise<void>;
+  listGeneratedDrafts(): Promise<GeneratedDraft[]>;
+  getGeneratedDraft(id: string): Promise<GeneratedDraft | null>;
+  getGeneratedDraftForSketchnote(sketchnoteId: string): Promise<GeneratedDraft | null>;
+  putGeneratedDraft(draft: GeneratedDraft): Promise<GeneratedDraft>;
+  deleteGeneratedDraft(id: string): Promise<void>;
+  putSyncedGeneratedDraft(draft: GeneratedDraft): Promise<void>;
 }
 
 interface BlobRecord {
@@ -439,6 +448,10 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
           if (!db.objectStoreNames.contains(STORES.generateSession)) {
             db.createObjectStore(STORES.generateSession, { keyPath: "id" });
           }
+          if (!db.objectStoreNames.contains(STORES.generatedDrafts)) {
+            const drafts = db.createObjectStore(STORES.generatedDrafts, { keyPath: "id" });
+            drafts.createIndex("sketchnoteId", "sketchnoteId", { unique: false });
+          }
         };
         req.onsuccess = () => {
           const db = req.result;
@@ -556,11 +569,25 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     const names: string[] = [STORES.sketchnotes, STORES.files, STORES.thumbnails];
     if (db.objectStoreNames.contains(STORES.snippedIcons)) names.push(STORES.snippedIcons);
     if (db.objectStoreNames.contains(STORES.notebooks)) names.push(STORES.notebooks);
+    if (db.objectStoreNames.contains(STORES.generatedDrafts)) names.push(STORES.generatedDrafts);
     const tx = db.transaction(names, "readwrite");
     tx.objectStore(STORES.sketchnotes).delete(id);
     tx.objectStore(STORES.files).delete(id);
     tx.objectStore(STORES.thumbnails).delete(id);
     const deletedIconIds: string[] = [];
+    const deletedDraftIds: string[] = [];
+    if (names.includes(STORES.generatedDrafts)) {
+      const draftIndex = tx.objectStore(STORES.generatedDrafts).index("sketchnoteId");
+      const draftCursor = draftIndex.openCursor(id);
+      draftCursor.onsuccess = () => {
+        const cursor = draftCursor.result;
+        if (!cursor) return;
+        const key = cursor.primaryKey;
+        if (typeof key === "string") deletedDraftIds.push(key);
+        cursor.delete();
+        cursor.continue();
+      };
+    }
     if (names.includes(STORES.snippedIcons)) {
       // Phase 2 icons snipped from this sketchnote go with it.
       const index = tx.objectStore(STORES.snippedIcons).index("sketchnoteId");
@@ -591,6 +618,9 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     recordLocalDeletion("sketchnote", id, deletedAt);
     for (const iconId of deletedIconIds) {
       recordLocalDeletion("icon", iconId, deletedAt);
+    }
+    for (const draftId of deletedDraftIds) {
+      recordLocalDeletion("generatedDraft", draftId, deletedAt);
     }
   }
 
@@ -934,6 +964,47 @@ export class IndexedDbSketchnoteStore implements SketchnoteStore {
     const tx = db.transaction(STORES.generateSession, "readwrite");
     tx.objectStore(STORES.generateSession).delete(GENERATE_SESSION_ID);
     await transactionDone(tx);
+  }
+
+  async listGeneratedDrafts(): Promise<GeneratedDraft[]> {
+    const db = await this.open();
+    if (!db.objectStoreNames.contains(STORES.generatedDrafts)) return [];
+    const tx = db.transaction(STORES.generatedDrafts, "readonly");
+    const rows = await request(tx.objectStore(STORES.generatedDrafts).getAll() as IDBRequest<unknown[]>);
+    return rows.map((row) => coerceGeneratedDraft(row)).filter((row): row is GeneratedDraft => Boolean(row));
+  }
+
+  async getGeneratedDraft(id: string): Promise<GeneratedDraft | null> {
+    const row = await this.readOne<unknown>(STORES.generatedDrafts, id);
+    return row === undefined ? null : coerceGeneratedDraft(row);
+  }
+
+  async getGeneratedDraftForSketchnote(sketchnoteId: string): Promise<GeneratedDraft | null> {
+    const drafts = await this.listGeneratedDrafts();
+    return drafts.find((draft) => draft.sketchnoteId === sketchnoteId) ?? null;
+  }
+
+  async putGeneratedDraft(draft: GeneratedDraft): Promise<GeneratedDraft> {
+    const next = coerceGeneratedDraft(draft);
+    if (!next) throw new Error("Could not save the generated draft.");
+    const db = await this.open();
+    const tx = db.transaction(STORES.generatedDrafts, "readwrite");
+    tx.objectStore(STORES.generatedDrafts).put(next);
+    await transactionDone(tx);
+    clearLocalTombstone("generatedDraft", next.id);
+    return next;
+  }
+
+  async deleteGeneratedDraft(id: string): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(STORES.generatedDrafts, "readwrite");
+    tx.objectStore(STORES.generatedDrafts).delete(id);
+    await transactionDone(tx);
+    recordLocalDeletion("generatedDraft", id);
+  }
+
+  async putSyncedGeneratedDraft(draft: GeneratedDraft): Promise<void> {
+    await this.putGeneratedDraft(draft);
   }
 
   /** List icons snipped from one sketchnote. */
