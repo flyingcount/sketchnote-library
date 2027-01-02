@@ -39,7 +39,15 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("generate-azure-feedback");
     expect(app).toContain("generate-azure-gemini");
     expect(app).toContain("YOUTUBE_TRANSCRIPT_STEPS");
-    expect(read("src/lib/generate-chunk.ts")).toContain("Reading part");
+    expect(read("src/lib/generate-chunk.ts")).toContain("Asking Azure... chunk");
+    expect(app).toContain("generate-azure-source");
+    expect(app).toContain("resolveLocalAzureSource");
+    expect(app).toContain("validateGeneratePdf");
+    expect(app).toContain("snapshotUploadFile");
+    expect(app).toContain("noteAzureProblem");
+    expect(app).toContain("pdfReadProgressLabel");
+    expect(app).toContain("disabled={azureBusy || pdfBusy}");
+    expect(read("src/lib/generate-pdf.ts")).toContain("scanned images with no text layer");
     expect(read("src/lib/generate-azure-client.ts")).not.toMatch(/SKETCHNOTE_AZURE|OPENAI_API_KEY|openai\.azure\.com/i);
   });
 

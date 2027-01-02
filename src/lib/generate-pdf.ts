@@ -6,7 +6,7 @@
 import { readBlobArrayBuffer } from "./blob-bytes";
 
 export const EMPTY_PDF_TEXT_MESSAGE =
-  "This PDF has no selectable text. Try local text reading, or paste the article.";
+  "This PDF is scanned images with no text layer. Try local text reading, or paste the article.";
 
 export interface PdfTextItemLike {
   str?: string;
@@ -49,12 +49,17 @@ export function isPdfTextTooEmpty(text: string): boolean {
   return words.length < 8;
 }
 
-export async function extractPdfText(file: Blob): Promise<{ text: string; pageCount: number }> {
+export async function extractPdfText(
+  file: Blob,
+  onProgress?: (page: number, total: number) => void,
+): Promise<{ text: string; pageCount: number }> {
   const { cleanupPdfPage, openPdf } = await import("./pdf");
   const doc = await openPdf(await readBlobArrayBuffer(file));
   try {
     const pages: string[] = [];
-    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+    const total = doc.numPages;
+    for (let pageNumber = 1; pageNumber <= total; pageNumber++) {
+      onProgress?.(pageNumber, total);
       const page = await doc.getPage(pageNumber);
       try {
         const content = await page.getTextContent();
@@ -65,7 +70,7 @@ export async function extractPdfText(file: Blob): Promise<{ text: string; pageCo
         cleanupPdfPage(page);
       }
     }
-    return { text: cleanExtractedPdfText(pages.join("\n\n")), pageCount: doc.numPages };
+    return { text: cleanExtractedPdfText(pages.join("\n\n")), pageCount: total };
   } finally {
     await doc.loadingTask.destroy();
   }

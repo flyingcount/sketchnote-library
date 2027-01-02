@@ -154,25 +154,31 @@ export async function handleGenerateLock(request: Request, deps: GenerateApiDeps
 }
 
 export async function handleGenerateOutline(request: Request, deps: GenerateApiDeps = {}): Promise<Response> {
-  if (request.method !== "POST") return methodNotAllowed();
+  if (request.method !== "POST") {
+    logGenerate("generate_outline", { status: 405, reason: "method" });
+    return methodNotAllowed();
+  }
   const env = configuredEnv(deps);
   if (!env) {
-    logGenerate("generate_outline", { status: 503, configured: false });
+    logGenerate("generate_outline", { status: 503, configured: false, reason: "missing_setup" });
     return json({ error: AZURE_SETUP_MISSING_MESSAGE }, 503);
   }
   const now = deps.now ?? Date.now();
   const token = unlockedToken(request, env, now);
   if (!token) {
-    logGenerate("generate_outline", { status: 401 });
+    logGenerate("generate_outline", { status: 401, reason: "locked" });
     return json({ error: UNLOCK_FIRST_MESSAGE }, 401);
   }
   const ip = clientIp(request);
   if (!takeOutlineSlot(cookieRateKey(token), ip, now)) {
-    logGenerate("generate_outline", { status: 429 });
+    logGenerate("generate_outline", { status: 429, reason: "rate_limited" });
     return json({ error: RATE_LIMIT_MESSAGE }, 429);
   }
   const body = await readJsonBody(request);
-  if (!body.ok) return body.response;
+  if (!body.ok) {
+    logGenerate("generate_outline", { status: body.response.status, reason: "bad_body" });
+    return body.response;
+  }
   const record =
     body.value && typeof body.value === "object" && !Array.isArray(body.value)
       ? (body.value as { text?: unknown; catalogue?: unknown; mode?: unknown; part?: unknown; total?: unknown })
@@ -180,14 +186,15 @@ export async function handleGenerateOutline(request: Request, deps: GenerateApiD
   const text = typeof record.text === "string" ? record.text : "";
   const mode = record.mode === "notes" || record.mode === "merge" ? record.mode : "outline";
   if (!text.trim()) {
+    logGenerate("generate_outline", { status: 400, reason: "empty_text" });
     return json({ error: "Paste some text first." }, 400);
   }
   if (isAzureTextTooLong(text)) {
-    logGenerate("generate_outline", { status: 413 });
+    logGenerate("generate_outline", { status: 413, reason: "too_long" });
     return json({ error: TEXT_TOO_LONG_MESSAGE }, 413);
   }
   if (mode === "outline" && azureJobTooLarge(text)) {
-    logGenerate("generate_outline", { status: 413 });
+    logGenerate("generate_outline", { status: 413, reason: "job_too_large" });
     return json({ error: AZURE_JOB_TOO_LONG_MESSAGE }, 413);
   }
   if (mode === "notes") {
@@ -202,6 +209,7 @@ export async function handleGenerateOutline(request: Request, deps: GenerateApiD
     });
     logGenerate("generate_outline", {
       status: notesResult.ok ? 200 : notesResult.status,
+      reason: notesResult.ok ? "ok" : "azure_failed",
       promptTokens: notesResult.promptTokens,
       completionTokens: notesResult.completionTokens,
     });
@@ -218,6 +226,7 @@ export async function handleGenerateOutline(request: Request, deps: GenerateApiD
   });
   logGenerate("generate_outline", {
     status: result.ok ? 200 : result.status,
+    reason: result.ok ? "ok" : "azure_failed",
     promptTokens: result.promptTokens,
     completionTokens: result.completionTokens,
   });

@@ -136,7 +136,7 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 ### Phase 5B: Article PDF and YouTube
 
 - On **Generate**, tap **Article PDF** to choose a PDF from Files. The PDF stays on this device. The app reads the text and puts that text in the prompt.
-- If the PDF is a picture with no selectable text, tap **Try local text reading** or **Paste the article**.
+- If the PDF is scanned images with no text layer, tap **Try local text reading** or **Paste the article**.
 - Tap **YouTube** and paste a video link. Gemini’s prompt uses the link. Copilot’s prompt uses the link and still offers **Paste the transcript**.
 - The draft still saves the extracted PDF text and the YouTube link if you leave and come back.
 
@@ -147,7 +147,7 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - After you finish the Azure and Vercel setup below, tap **Generate with Azure**, type your generator passphrase, and tap **Unlock**. Then paste text, load a PDF, or paste a YouTube link, and tap **Generate outline**. The same outline screen appears, including the suggested structure card.
 - A PDF stays on this device. The app reads the text here and sends only that text to Azure.
 - For YouTube, Azure tries to fetch the transcript. If YouTube does not give it, the page shows the steps under the Azure button: open the video, tap Show transcript, copy it, and paste it into **Paste the transcript**. You can also use Gemini with the link.
-- A long source is read in parts. The page says **Reading part 2 of 5**, then combines the parts into one outline.
+- A long source is read in parts. The page says **Asking Azure... chunk 2 of 5**, then combines the parts into one outline. Progress and any error also appear directly under the Azure button.
 - Tap **Lock** when you want this device to forget the unlock.
 - The Azure key stays in Vercel. It is never typed into Sketchnote Library.
 
@@ -197,14 +197,14 @@ These steps work only after Phase 5C is merged, the site has updated, and you ha
 
 1. Open Sketchnote Library and tap **Generate**.
 2. If a banner says **A newer version is available — Reload**, tap **Reload**.
-3. Tap **About** and check that **Version** is **1.1.15** or newer. Tap **Close**.
+3. Tap **About** and check that **Version** is **1.1.16** or newer. Tap **Close**.
 4. On **Generate**, find **Generate with Azure**.
 5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
 6. Type your generator passphrase and tap **Unlock**.
 7. Tap **Paste text**, paste a short article, and tap **Generate outline**.
 8. Or tap **Article PDF**, choose a PDF, wait until the text is read, then tap **Generate outline**. The PDF stays on this device.
 9. Or tap **YouTube**, paste a link, and tap **Generate outline**. If the page says YouTube did not give the transcript, paste the transcript or use Gemini.
-10. If the source is long, wait while the page says **Reading part 2 of 5**.
+10. If the source is long, wait while the page says **Asking Azure... chunk 2 of 5**.
 11. Read the suggested structure, the drawing hint, the title, and the key ideas.
 12. Tap **Lock** if you want this browser to ask for the passphrase again.
 
@@ -314,8 +314,8 @@ Azure OpenAI does not use customer prompts to train the public OpenAI models. Se
 1. Open Sketchnote Library and tap **Generate**.
 2. Tap **Article PDF**.
 3. Tap the file button and choose a PDF. On the iPad, this opens the Files app.
-4. Wait until the app says it read the text, or until it says the PDF has no selectable text.
-5. If it has no selectable text, tap **Try local text reading**, or tap **Paste the article** and paste the words yourself.
+4. Wait until the app says it read the text, or until it says the PDF is scanned images with no text layer.
+5. If it is scanned images with no text layer, tap **Try local text reading**, or tap **Paste the article** and paste the words yourself.
 6. Tap **Copy prompt for Gemini** or **Copy prompt for Copilot**. Wait until the button says **Copied ✓**.
 7. Tap **Open Gemini** or **Open Copilot**. Press and hold the message box, tap **Paste**, and send it.
 8. Copy the answer, come back, paste the answer, and tap **Read the outline**.
@@ -339,7 +339,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.15** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.16** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -443,7 +443,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.12** | Copy prompt writes the prompt once. Read the outline accepts Gemini’s phone formatting. If Azure cannot fetch a YouTube transcript, Generate shows the paste steps and still offers Gemini. |
 | **1.1.13** | The one-page layout can be edited: move and resize boxes, change words and icons, and undo. |
 | **1.1.14** | A generated page can be saved to the library, exported, and synced with its editable draft. |
-| **1.1.15 (this release)** | Generate can print a light paper draft on A4 or Letter, and show a large reference view beside the paper. |
+| **1.1.15** | Generate can print a light paper draft on A4 or Letter, and show a large reference view beside the paper. |
+| **1.1.16 (this release)** | Generate with Azure reads a loaded PDF on the phone, including files with no .pdf name, and shows progress or the error under the Azure button. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

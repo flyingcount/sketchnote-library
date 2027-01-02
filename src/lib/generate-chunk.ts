@@ -12,7 +12,7 @@ export function estimateTokens(text: string): number {
 }
 
 export function chunkProgressLabel(part: number, total: number): string {
-  return `Reading part ${part} of ${total}`;
+  return `Asking Azure... chunk ${part} of ${total}`;
 }
 
 export const COMBINING_PARTS_LABEL = "Combining the parts into one outline…";

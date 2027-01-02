@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanExtractedPdfText, isPdfTextTooEmpty, joinPdfTextItems } from "./generate-pdf";
+import { cleanExtractedPdfText, EMPTY_PDF_TEXT_MESSAGE, isPdfTextTooEmpty, joinPdfTextItems } from "./generate-pdf";
 
 describe("joinPdfTextItems", () => {
   it("joins words and honours line endings", () => {
@@ -33,5 +33,11 @@ describe("isPdfTextTooEmpty", () => {
         "Sketchnotes start on paper. You draw with pen and pencil, then scan the page and keep the notes in a library.",
       ),
     ).toBe(false);
+  });
+
+  it("says plainly when a PDF is scanned images with no text layer", () => {
+    expect(EMPTY_PDF_TEXT_MESSAGE).toBe(
+      "This PDF is scanned images with no text layer. Try local text reading, or paste the article.",
+    );
   });
 });

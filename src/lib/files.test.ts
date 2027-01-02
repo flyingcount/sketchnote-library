@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_UPLOAD_BYTES, checkUploadBasics, sniffMimeType, validateUpload } from "./files";
+import { MAX_UPLOAD_BYTES, checkUploadBasics, sniffMimeType, snapshotUploadFile, validateGeneratePdf, validateUpload } from "./files";
 
 const pdf = [0x25, 0x50, 0x44, 0x46, 0x2d, 0x31];
 const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
@@ -33,5 +33,14 @@ describe("upload checks", () => {
     expect(await validateUpload(good)).toEqual({ ok: true, mimeType: "application/pdf" });
     const safariBlankType = new File([new Uint8Array(pdf)], "scan.pdf", { type: "" });
     expect(await validateUpload(safariBlankType)).toEqual({ ok: true, mimeType: "application/pdf" });
+  });
+
+  it("accepts an Android PDF that has no .pdf name and a generic type", async () => {
+    const nameless = new File([new Uint8Array(pdf)], "document", { type: "application/octet-stream" });
+    expect((await validateUpload(nameless)).ok).toBe(false);
+    expect(await validateGeneratePdf(nameless)).toEqual({ ok: true, mimeType: "application/pdf" });
+    const copy = await snapshotUploadFile(nameless);
+    expect(copy.size).toBe(nameless.size);
+    expect(await validateGeneratePdf(copy)).toEqual({ ok: true, mimeType: "application/pdf" });
   });
 });
