@@ -170,7 +170,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.4** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.5** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -182,6 +182,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 13. Come back to Sketchnote Library. The Generate page should still show your paste. If the app reloaded, open **Generate** again; the draft comes back.
 14. Tap **Paste the answer**, paste the answer, then tap **Read the outline**.
 15. Read the suggested structure, the drawing hint, the title, and the key ideas. If the answer was not usable, tap **Copy try-again prompt**, paste that into Gemini or Copilot, and try once more.
+16. To try another answer, tap **Clear answer and outline**. If an outline is showing, tap it again to confirm. The source and prompt stay. Paste the new answer and tap **Read the outline**.
 
 ### Android phone
 
@@ -262,7 +263,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **Phase 5B** | The same handoff flow also accepts an article PDF and a YouTube video. |
 | **1.1.2** | Copy the Generate prompt first, then open Gemini or Copilot, so the paste is the full prompt. |
 | **1.1.3** | Read the outline always shows the outline or a clear error, and scrolls it into view on a phone. |
-| **1.1.4 (this release)** | Generate suggests an overall sketchnote structure, with a reason and a drawing hint for paper. |
+| **1.1.4** | Generate suggests an overall sketchnote structure, with a reason and a drawing hint for paper. |
+| **1.1.5 (this release)** | Clear the Generate answer and outline without losing the source or prompt, then read a new answer. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
