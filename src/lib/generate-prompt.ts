@@ -59,6 +59,28 @@ export function buildAzurePastePrompt(input: PastePromptInput): string {
   return buildPasteHandoffPrompt(input);
 }
 
+export function buildAzureChunkNotesPrompt(input: { sourceText: string; part: number; total: number }): string {
+  return `Summarise part ${input.part} of ${input.total} of a longer source for a later sketchnote outline.
+Return only one JSON object: {"notes":"short notes, about 80 to 160 words, with the key points in order"}.
+Do not add any other words.
+
+Source text:
+"""
+${input.sourceText.trim()}
+"""
+`;
+}
+
+export function buildAzureMergePrompt(input: { notes: string; catalogue: PastePromptInput["catalogue"] }): string {
+  return `${SHARED_RULES}${formatCatalogueForPrompt(input.catalogue)}
+
+These notes were summarised from a longer source. Make one sketchnote outline from all of them.
+"""
+${input.notes.trim()}
+"""
+`;
+}
+
 export interface PdfPromptInput {
   extractedText: string;
   fileName?: string;

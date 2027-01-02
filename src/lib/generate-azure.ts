@@ -10,7 +10,7 @@ import {
   validateOutline,
   type GenerateOutline,
 } from "./generate-outline";
-import { buildAzurePastePrompt } from "./generate-prompt";
+import { buildAzureChunkNotesPrompt, buildAzureMergePrompt, buildAzurePastePrompt } from "./generate-prompt";
 import {
   AZURE_BUSY_MESSAGE,
   AZURE_SETUP_WRONG_MESSAGE,
@@ -204,15 +204,61 @@ async function postChat(
   return { status: classicResponse.status, payload };
 }
 
+export function parseAzureNotesText(raw: string): string | null {
+  const jsonText = extractJsonObjectText(raw) ?? raw.trim();
+  for (const candidate of [jsonText, normalizeModelJson(jsonText)]) {
+    try {
+      const parsed = JSON.parse(candidate) as { notes?: unknown };
+      if (typeof parsed.notes === "string" && parsed.notes.trim()) return parsed.notes.trim().slice(0, 4_000);
+    } catch {
+      // Try the normalised copy.
+    }
+  }
+  const plain = raw.trim();
+  return plain ? plain.slice(0, 4_000) : null;
+}
+
+export async function requestAzureNotes(input: {
+  env: GenerateAzureEnv;
+  text: string;
+  part: number;
+  total: number;
+  fetchImpl?: AzureFetch;
+  timeoutMs?: number;
+}): Promise<{ ok: true; notes: string; promptTokens: number; completionTokens: number } | AzureCallFailure> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const prompt = buildAzureChunkNotesPrompt({ sourceText: input.text, part: input.part, total: input.total });
+  const timeoutMs = input.timeoutMs ?? 50_000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await postChat(input.env, fetchImpl, prompt, controller.signal);
+    const usage = readUsage(response.payload);
+    if (response.status < 200 || response.status >= 300) {
+      return { ok: false, ...azureErrorStatus(response.status), ...usage };
+    }
+    const notes = parseAzureNotesText(messageContent(response.payload));
+    if (!notes) return { ok: false, status: 502, error: MODEL_JSON_FAILED_MESSAGE, ...usage };
+    return { ok: true, notes, ...usage };
+  } catch {
+    return { ok: false, status: 502, error: AZURE_BUSY_MESSAGE, promptTokens: 0, completionTokens: 0 };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function requestAzureOutline(input: {
   env: GenerateAzureEnv;
   text: string;
   catalogue: IconCatalogueEntry[];
   fetchImpl?: AzureFetch;
   timeoutMs?: number;
+  mergeNotes?: boolean;
 }): Promise<AzureCallResult | AzureCallFailure> {
   const fetchImpl = input.fetchImpl ?? fetch;
-  const prompt = buildAzurePastePrompt({ sourceText: input.text, catalogue: input.catalogue });
+  const prompt = input.mergeNotes
+    ? buildAzureMergePrompt({ notes: input.text, catalogue: input.catalogue })
+    : buildAzurePastePrompt({ sourceText: input.text, catalogue: input.catalogue });
   const timeoutMs = input.timeoutMs ?? 50_000;
   let promptTokens = 0;
   let completionTokens = 0;

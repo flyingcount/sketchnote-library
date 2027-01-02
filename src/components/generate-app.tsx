@@ -17,17 +17,25 @@ import { parseHandoffAnswer, type GenerateOutline } from "@/lib/generate-outline
 import {
   fetchGenerateStatus,
   lockGenerate,
+  requestAzureNotesFromBrowser,
   requestAzureOutlineFromBrowser,
+  requestYoutubeTranscriptFromBrowser,
   unlockGenerate,
 } from "@/lib/generate-azure-client";
 import {
-  AZURE_PASTE_ONLY_MESSAGE,
+  AZURE_JOB_TOO_LONG_MESSAGE,
   AZURE_PRIVACY_MESSAGE,
   AZURE_SETUP_MISSING_MESSAGE,
   OFFLINE_GENERATE_MESSAGE,
   TEXT_TOO_LONG_MESSAGE,
 } from "@/lib/generate-messages";
-import { isAzureTextTooLong } from "@/lib/generate-azure-limits";
+import {
+  azureJobTooLarge,
+  chunkProgressLabel,
+  COMBINING_PARTS_LABEL,
+  isAzureTextTooLong,
+  splitAzureChunks,
+} from "@/lib/generate-azure-limits";
 import { STRUCTURE_CATALOG } from "@/lib/generate-structure";
 import { StructureDiagram } from "./structure-diagram";
 import {
@@ -445,29 +453,79 @@ export function GenerateApp() {
     }
   };
 
+  const azureSourceText = async (): Promise<string | null> => {
+    const current = sessionRef.current;
+    if (current.sourceKind === "pdf") {
+      if (!current.extractedText.trim() || isPdfTextTooEmpty(current.extractedText)) {
+        setStatus(EMPTY_PDF_TEXT_MESSAGE);
+        setPdfEmpty(true);
+        return null;
+      }
+      return current.extractedText;
+    }
+    if (current.sourceKind === "youtube") {
+      const videoId = parseYouTubeVideoId(current.youtubeUrl);
+      if (!videoId) {
+        setStatus(invalidYouTubeMessage());
+        return null;
+      }
+      if (current.transcriptText.trim()) return current.transcriptText;
+      setStatus("Looking for the YouTube transcript…");
+      const fetched = await requestYoutubeTranscriptFromBrowser(canonicalYouTubeUrl(videoId));
+      if (!fetched.ok) {
+        setStatus(`${fetched.error} Gemini can often read the video from the link.`);
+        return null;
+      }
+      await persist({
+        ...sessionRef.current,
+        transcriptText: fetched.transcript,
+        sourceKind: "youtube",
+      });
+      return fetched.transcript;
+    }
+    if (!current.sourceText.trim()) {
+      setStatus(emptyPasteMessage());
+      return null;
+    }
+    return current.sourceText;
+  };
+
   const generateWithAzure = async () => {
     if (!online) {
       setStatus(OFFLINE_MESSAGE);
       return;
     }
-    if (sessionRef.current.sourceKind !== "paste") {
-      setStatus(AZURE_PASTE_ONLY_MESSAGE);
-      return;
-    }
-    const text = sessionRef.current.sourceText;
-    if (!text.trim()) {
-      setStatus(emptyPasteMessage());
-      return;
-    }
-    if (isAzureTextTooLong(text)) {
-      setStatus(TEXT_TOO_LONG_MESSAGE);
-      return;
-    }
     setAzureBusy(true);
     setConfirmClearAnswer(false);
-    setStatus("Asking Azure for an outline…");
     try {
-      const result = await requestAzureOutlineFromBrowser({ text, catalogue });
+      const text = await azureSourceText();
+      if (!text) return;
+      if (isAzureTextTooLong(text) || azureJobTooLarge(text)) {
+        setStatus(isAzureTextTooLong(text) ? TEXT_TOO_LONG_MESSAGE : AZURE_JOB_TOO_LONG_MESSAGE);
+        return;
+      }
+      const chunks = splitAzureChunks(text);
+      let result: { ok: true; answer: string } | { ok: false; error: string };
+      if (chunks.length <= 1) {
+        setStatus("Asking Azure for an outline…");
+        result = await requestAzureOutlineFromBrowser({ text, catalogue });
+      } else {
+        const notes: string[] = [];
+        for (let i = 0; i < chunks.length; i++) {
+          setStatus(chunkProgressLabel(i + 1, chunks.length));
+          const part = await requestAzureNotesFromBrowser({ text: chunks[i] ?? "", part: i + 1, total: chunks.length });
+          if (!part.ok) {
+            if (part.error === "Unlock Generate with your passphrase." || part.error === "Unlock Generate first.") {
+              setAzureUnlocked(false);
+            }
+            showParseResult(part.error);
+            return;
+          }
+          notes.push(`Part ${i + 1}: ${part.notes}`);
+        }
+        setStatus(COMBINING_PARTS_LABEL);
+        result = await requestAzureOutlineFromBrowser({ text: notes.join("\n\n"), catalogue, mode: "merge" });
+      }
       if (!result.ok) {
         if (result.error === "Unlock Generate with your passphrase." || result.error === "Unlock Generate first.") {
           setAzureUnlocked(false);
@@ -671,7 +729,15 @@ export function GenerateApp() {
                   <label htmlFor="generate-transcript" className="mt-4 block font-semibold">
                     Paste the transcript
                   </label>
-                  <p className="mt-1 text-sm text-ink-soft">Use this if Gemini or Copilot cannot read the video.</p>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    Use this if Gemini or Copilot cannot read the video. Azure Generate tries to fetch the transcript. If
+                    YouTube does not give it, paste the transcript here, or use Gemini with the link.
+                  </p>
+                  <p className="mt-2 text-sm text-ink-soft" data-testid="generate-youtube-caption-help">
+                    To copy captions: on iPad or Android, open the video, tap the description, then Show transcript, and
+                    copy the words. On Windows, open the video, click the description, then Show transcript, and copy the
+                    words.
+                  </p>
                   <textarea
                     id="generate-transcript"
                     data-testid="generate-transcript"
@@ -740,7 +806,7 @@ export function GenerateApp() {
             <section className="rounded-2xl border border-line bg-card p-4 shadow-sm" aria-label="Azure Generate" data-testid="generate-azure">
               <h2 className="text-lg font-semibold">Generate with Azure</h2>
               <p className="mt-1 text-sm text-ink-soft">
-                Optional. Gemini and Copilot still work if you skip Azure. Azure Generate uses pasted text in this version.
+                Optional. Gemini and Copilot still work if you skip Azure. Azure Generate can use pasted text, a loaded PDF, or a YouTube transcript.
               </p>
               <p className="mt-2 text-sm text-ink-soft">{AZURE_PRIVACY_MESSAGE}</p>
               {!azureConfigured && (
@@ -778,6 +844,11 @@ export function GenerateApp() {
                   </button>
                 </form>
               )}
+              {azureConfigured && azureUnlocked && azureBusy && (
+                <p className="mt-3 text-sm font-medium" data-testid="generate-azure-progress" aria-live="polite">
+                  {status}
+                </p>
+              )}
               {azureConfigured && azureUnlocked && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
@@ -787,7 +858,7 @@ export function GenerateApp() {
                     disabled={azureBusy}
                     onClick={() => void generateWithAzure()}
                   >
-                    {azureBusy ? "Asking Azure…" : "Generate outline"}
+                    {azureBusy ? status || "Asking Azure…" : "Generate outline"}
                   </button>
                   <button
                     type="button"

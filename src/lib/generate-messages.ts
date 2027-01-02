@@ -11,9 +11,11 @@ export const AZURE_SETUP_WRONG_MESSAGE = "Generate could not reach the sketchnot
 export const MODEL_JSON_FAILED_MESSAGE = "The outline came back unreadable. Try again.";
 export const OFFLINE_GENERATE_MESSAGE =
   "Gemini, Copilot, and Azure Generate need an internet connection. Your library still works offline.";
-export const AZURE_PASTE_ONLY_MESSAGE =
-  "Azure Generate can use pasted text in this version. For a PDF or YouTube video, use Gemini or Copilot.";
 export const AZURE_PRIVACY_MESSAGE =
-  "Azure Generate sends the pasted text and your Palette labels to this site’s server, then to your Azure OpenAI resource. Azure OpenAI does not use those prompts to train the public OpenAI models.";
+  "Azure Generate sends the source text and your Palette labels to this site’s server, then to your Azure OpenAI resource. The PDF file itself stays on this device. Azure OpenAI does not use those prompts to train the public OpenAI models.";
+export const YOUTUBE_TRANSCRIPT_MISSING_MESSAGE =
+  "YouTube did not give this site the transcript. Paste the transcript instead, or use Summarise with Gemini.";
+export const AZURE_JOB_TOO_LONG_MESSAGE =
+  "This source is too long for one Azure Generate. Paste a shorter part, or split it.";
 export const METHOD_NOT_ALLOWED_MESSAGE = "Use POST for this Generate action.";
 export const BODY_TOO_LARGE_MESSAGE = "This Generate request is too large. Paste a shorter part, or split it.";

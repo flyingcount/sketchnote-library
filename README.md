@@ -144,8 +144,10 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 
 - **Generate with Azure** sits under the Gemini and Copilot buttons. It is optional.
 - If Azure is not set up on the site, Generate says so. **Gemini and Copilot still work.** You do not need Azure to summarise.
-- After you finish the Azure and Vercel setup below, tap **Generate with Azure**, type your generator passphrase, and tap **Unlock**. Then paste text and tap **Generate outline**. The same outline screen appears, including the suggested structure card.
-- Azure Generate in this version uses pasted text. For a PDF or YouTube video, keep using Gemini or Copilot.
+- After you finish the Azure and Vercel setup below, tap **Generate with Azure**, type your generator passphrase, and tap **Unlock**. Then paste text, load a PDF, or paste a YouTube link, and tap **Generate outline**. The same outline screen appears, including the suggested structure card.
+- A PDF stays on this device. The app reads the text here and sends only that text to Azure.
+- For YouTube, Azure tries to fetch the transcript. If YouTube does not give it, paste the transcript, or use Gemini with the link.
+- A long source is read in parts. The page says **Reading part 2 of 5**, then combines the parts into one outline.
 - Tap **Lock** when you want this device to forget the unlock.
 - The Azure key stays in Vercel. It is never typed into Sketchnote Library.
 
@@ -155,13 +157,16 @@ These steps work only after Phase 5C is merged, the site has updated, and you ha
 
 1. Open Sketchnote Library and tap **Generate**.
 2. If a banner says **A newer version is available — Reload**, tap **Reload**.
-3. Tap **About** and check that **Version** is **1.1.7** or newer. Tap **Close**.
+3. Tap **About** and check that **Version** is **1.1.8** or newer. Tap **Close**.
 4. On **Generate**, find **Generate with Azure**.
 5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
 6. Type your generator passphrase and tap **Unlock**.
 7. Tap **Paste text**, paste a short article, and tap **Generate outline**.
-8. Read the suggested structure, the drawing hint, the title, and the key ideas.
-9. Tap **Lock** if you want this browser to ask for the passphrase again.
+8. Or tap **Article PDF**, choose a PDF, wait until the text is read, then tap **Generate outline**. The PDF stays on this device.
+9. Or tap **YouTube**, paste a link, and tap **Generate outline**. If the page says YouTube did not give the transcript, paste the transcript or use Gemini.
+10. If the source is long, wait while the page says **Reading part 2 of 5**.
+11. Read the suggested structure, the drawing hint, the title, and the key ideas.
+12. Tap **Lock** if you want this browser to ask for the passphrase again.
 
 ## Azure and Vercel setup
 
@@ -294,7 +299,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.7** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.8** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -390,7 +395,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.4** | Generate suggests an overall sketchnote structure, with a reason and a drawing hint for paper. |
 | **1.1.5** | Clear the Generate answer and outline without losing the source or prompt, then read a new answer. |
 | **1.1.6** | Optional Azure Generate can outline pasted text after a passphrase unlock. Gemini and Copilot still work with no Azure setup. |
-| **1.1.7 (this release)** | OneDrive sync can download and upload files again after the browser security policy blocked Microsoft’s file hosts. |
+| **1.1.7** | OneDrive sync can download and upload files again after the browser security policy blocked Microsoft’s file hosts. |
+| **1.1.8 (this release)** | Azure Generate can outline a PDF or YouTube transcript, and long sources are read in parts. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

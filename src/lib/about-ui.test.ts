@@ -63,11 +63,11 @@ describe("About button and dialog", () => {
     expect(dialog).toContain("event.target === event.currentTarget");
   });
 
-  it("keeps the update banner and stamps version 1.1.7", () => {
+  it("keeps the update banner and stamps version 1.1.8", () => {
     const banner = read("src/components/update-banner.tsx");
     expect(banner).toContain("A newer version is available — Reload");
     const pkg = JSON.parse(read("package.json")) as { version: string };
-    expect(pkg.version).toBe("1.1.7");
+    expect(pkg.version).toBe("1.1.8");
   });
 
   it("asks for OneDrive sign-in again without requiring Disconnect first", () => {

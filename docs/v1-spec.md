@@ -148,6 +148,15 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - A Content-Security-Policy allows same-origin scripts, pdf.js/OCR workers, Microsoft login/Graph hosts, and the OneDrive/SharePoint download and upload hosts that Graph redirects to. The browser is not allowed to call `*.openai.azure.com`. Version 1.1.7 restored those OneDrive file hosts after 1.1.6 blocked them.
 - Azure PDF, YouTube, and chunking stay out of this phase. Handoff PDF and YouTube stay as in 5B.
 
+## 5i. Phase 5D: Azure PDF, YouTube, and chunking
+
+- Azure Generate reuses the 5B PDF text extract. The PDF bytes are not uploaded.
+- A picture-only PDF still shows the local OCR or paste fallback.
+- `POST /api/generate/youtube-transcript` tries a short public caption fetch. It does not use proxies or cookies. If captions are missing, Generate says so and offers paste-the-transcript or Gemini handoff.
+- Long sources are split on the device. The browser asks Azure for notes on each part, shows **Reading part 2 of 5**, then asks for one outline from those notes. Each part counts toward the 5C rate limit. Sources that need more than 5 parts, or more than about 20,000 input tokens, are refused with a plain too-long message.
+- The final outline uses the same JSON shape, structure suggestion, parser, and outline screen as handoff.
+- The Content-Security-Policy still allows the OneDrive download and upload hosts from 1.1.7.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)

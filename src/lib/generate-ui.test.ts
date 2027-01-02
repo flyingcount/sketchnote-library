@@ -32,6 +32,11 @@ describe("Generate handoff UI", () => {
     expect(app).not.toMatch(/AZURE_OPENAI|SKETCHNOTE_AZURE|api[_-]?key/i);
     expect(read("src/lib/generate-azure-client.ts")).toContain("/api/generate/status");
     expect(read("src/lib/generate-azure-client.ts")).toContain("/api/generate/outline");
+    expect(read("src/lib/generate-azure-client.ts")).toContain("/api/generate/youtube-transcript");
+    expect(app).toContain("generate-azure-progress");
+    expect(app).toContain("chunkProgressLabel");
+    expect(app).toContain("Show transcript");
+    expect(read("src/lib/generate-chunk.ts")).toContain("Reading part");
     expect(read("src/lib/generate-azure-client.ts")).not.toMatch(/SKETCHNOTE_AZURE|OPENAI_API_KEY|openai\.azure\.com/i);
   });
 
@@ -98,5 +103,6 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("generate-azure-unlock");
     expect(app).toContain("Generate outline");
     expect(app).toContain("parseHandoffAnswer(result.answer)");
+    expect(app).not.toContain("Azure Generate can use pasted text in this version");
   });
 });

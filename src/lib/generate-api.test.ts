@@ -4,6 +4,7 @@ import {
   handleGenerateOutline,
   handleGenerateStatus,
   handleGenerateUnlock,
+  handleGenerateYoutubeTranscript,
 } from "./generate-api";
 import { UNLOCK_COOKIE_NAME } from "./generate-cookie";
 import { AZURE_CHAR_LIMIT } from "./generate-azure-limits";
@@ -204,5 +205,83 @@ describe("Generate Azure handlers", () => {
     );
     expect(locked.status).toBe(200);
     expect(locked.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
+  });
+
+  it("returns chunk notes and a merged outline from a fake Azure fetch", async () => {
+    resetGenerateRateLimitForTests();
+    const cookie = await unlockCookie();
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: Array<{ content?: string }> };
+      const prompt = body.messages?.[1]?.content ?? "";
+      const content = prompt.includes("Summarise part")
+        ? JSON.stringify({ notes: "Paper first, then scan." })
+        : JSON.stringify(outline);
+      return new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 8, completion_tokens: 6 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+    const notes = await handleGenerateOutline(
+      request("/api/generate/outline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ text: "Long part one", mode: "notes", part: 1, total: 2 }),
+      }),
+      { env, fetchImpl },
+    );
+    expect(notes.status).toBe(200);
+    expect(await notes.json()).toEqual({ notes: "Paper first, then scan." });
+
+    const merged = await handleGenerateOutline(
+      request("/api/generate/outline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ text: "Part 1: Paper first", mode: "merge", catalogue: [] }),
+      }),
+      { env, fetchImpl },
+    );
+    expect(merged.status).toBe(200);
+    const payload = (await merged.json()) as { answer: string };
+    expect(JSON.parse(payload.answer).title).toBe("Paper first");
+  });
+
+  it("returns a fake YouTube transcript or a plain missing-transcript error", async () => {
+    const cookie = await unlockCookie();
+    const player = {
+      captions: {
+        playerCaptionsTracklistRenderer: {
+          captionTracks: [{ baseUrl: "https://www.youtube.com/api/timedtext?v=dQw4w9wgGcQ&lang=en", languageCode: "en" }],
+        },
+      },
+    };
+    const youtubeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/oembed")) return new Response(JSON.stringify({ title: "Paper talk" }), { status: 200 });
+      if (url.includes("timedtext")) return new Response(`<transcript><text start="0">Draw on paper</text></transcript>`, { status: 200 });
+      return new Response(`ytInitialPlayerResponse = ${JSON.stringify(player)};`, { status: 200 });
+    };
+    const found = await handleGenerateYoutubeTranscript(
+      request("/api/generate/youtube-transcript", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ url: "https://www.youtube.com/watch?v=dQw4w9wgGcQ" }),
+      }),
+      { env, youtubeFetch },
+    );
+    expect(found.status).toBe(200);
+    expect(await found.json()).toMatchObject({ title: "Paper talk", transcript: "Draw on paper" });
+
+    const missing = await handleGenerateYoutubeTranscript(
+      request("/api/generate/youtube-transcript", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ url: "https://www.youtube.com/watch?v=dQw4w9wgGcQ" }),
+      }),
+      { env, youtubeFetch: async () => new Response("no captions", { status: 200 }) },
+    );
+    expect(missing.status).toBe(422);
+    expect(await missing.json()).toEqual({
+      error: "YouTube did not give this site the transcript. Paste the transcript instead, or use Summarise with Gemini.",
+    });
   });
 });
