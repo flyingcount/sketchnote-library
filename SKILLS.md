@@ -44,10 +44,10 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **Icon SVG** | (Phase 4D) A PowerPoint-ready vector tracing of an IconSnip, generated on demand from the master PNG. Paths use a tight `viewBox` and a single fill; no embedded raster. |
 | **Icon ZIP** | (Phase 4D) A store-mode ZIP of the Palette icons currently visible, as PNG, SVG, or both, in the selected ink colour. |
 | **Practice** | (Phase 4E) Visual vocabulary recall of the user's own Palette icons at `/practice`. Per-icon scores live in `sketchnote-library.practice.stats.v1` and are not synced. |
-| **Generate** | (Phase 5A–5C) `/generate`: paste text, choose an article PDF, or paste a YouTube link; copy a prompt; open Gemini or Copilot; paste the answer back. Optional Azure Generate can outline pasted text after a passphrase unlock. |
+| **Generate** | (Phase 5A–5D) `/generate`: paste text, choose an article PDF, or paste a YouTube link; copy a prompt; open Gemini or Copilot; paste the answer back. Optional Azure Generate can outline pasted text, a PDF extract, or a YouTube transcript after a passphrase unlock. |
 | **Handoff** | (Phase 5A) Copy-and-paste round trip with Gemini or Copilot. The app cannot type into those apps or read their screens. No Azure setup. |
-| **Azure Generate** | (Phase 5C) Optional locked path. The browser calls `/api/generate/*`. The Azure key, endpoint, and passphrase stay in Vercel server env vars. |
-| **Outline** | (Phase 5A) Title, 5 to 8 short ideas, links, and flow (`linear`, `radial`, or `grid`). Icon ids are matched on the device. An optional `structure` suggests the overall sketchnote layout. |
+| **Azure Generate** | (Phase 5C–5D) Optional locked path. The browser calls `/api/generate/*`. The Azure key, endpoint, and passphrase stay in Vercel server env vars. Long sources are read in parts. |
+| **Outline** | (Phase 5A) Title, 5 to 12 short ideas, links, and flow (`linear`, `radial`, or `grid`). An explicit list keeps every item, up to 12. Other crowded sources group into 5 to 8 themes. Optional `sourceItemCount` shows how many items the source had. Icon ids are matched on the device. An optional `structure` suggests the overall sketchnote layout. |
 
 Storage names: database `sketchnote-library`; stores `sketchnotes`, `files`, `thumbnails`, `snipped_icons`, `notebooks`, `generate_session`. OneDrive keys keep the `sketchnote-library.onedrive.` prefix, including `sketchnote-library.onedrive.sync-lock.v1`. Palette ink preference: `sketchnote-library.palette.ink.v1`. Practice stats: `sketchnote-library.practice.stats.v1` (device-only, not synced). The in-progress Generate draft lives in `generate_session` on this device only; it is not synced and not included in backups.
 

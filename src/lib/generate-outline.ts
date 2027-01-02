@@ -15,14 +15,16 @@ export type OutlineFlow = (typeof OUTLINE_FLOWS)[number];
 export type { OutlineStructure };
 
 export const MIN_IDEAS = 5;
-export const MAX_IDEAS = 8;
+export const MAX_IDEAS = 12;
 export const HANDOFF_CHAR_LIMIT = 40_000;
+export const MAX_SOURCE_ITEM_COUNT = 99;
 
 export const TRY_AGAIN_INSTRUCTION = "Return only the JSON object, with no other words.";
 
 export const JSON_SHAPE_EXAMPLE = `{
   "title": "Short sketchnote title",
   "sourceLabel": "Talk, article, or video name if known",
+  "sourceItemCount": 10,
   "ideas": [
     {
       "id": "idea-1",
@@ -41,7 +43,7 @@ export const JSON_SHAPE_EXAMPLE = `{
     "secondary": null,
     "reason": "One sentence on why this structure fits the content.",
     "mapping": "How the key ideas sit on that structure, in order or position.",
-    "drawingHint": "Draw a winding road from bottom-left to top-right with 5 milestones."
+    "drawingHint": "Draw a winding road from bottom-left to top-right with one milestone for each idea."
   }
 }`;
 
@@ -68,6 +70,8 @@ export interface GenerateOutline {
   flow: OutlineFlow;
   /** Optional. Older outlines and drafts without this field still parse. */
   structure?: OutlineStructure;
+  /** Optional count of items or distinct points in the source. Older answers omit this. */
+  sourceItemCount?: number;
 }
 
 export type ParseOutlineSuccess = {
@@ -147,7 +151,7 @@ function parseIdea(value: unknown, index: number): OutlineIdea | null {
   return {
     id: ideaId(value.id, index),
     phrase,
-    detail: asTrimmed(value.detail, 200),
+    detail: asTrimmed(value.detail, 400),
     iconHint: asTrimmed(value.iconHint, 80),
     iconId: null,
   };
@@ -196,7 +200,34 @@ export function validateOutline(value: unknown): GenerateOutline | null {
   };
   const structure = parseOutlineStructure(value.structure);
   if (structure) outline.structure = structure;
+  const sourceItemCount = parseSourceItemCount(value.sourceItemCount ?? value.itemCount);
+  if (sourceItemCount) outline.sourceItemCount = sourceItemCount;
   return outline;
+}
+
+/** Read an optional source item count. Invalid or missing values stay omitted. */
+export function parseSourceItemCount(value: unknown): number | undefined {
+  const raw =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^\d+$/.test(value.trim())
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isInteger(raw) || raw < 1 || raw > MAX_SOURCE_ITEM_COUNT) return undefined;
+  return raw;
+}
+
+export function sourceItemCountLabel(count: number): string {
+  return count === 1 ? "1 item from the source" : `${count} items from the source`;
+}
+
+/** Warn when the outline has fewer ideas than the source item count. */
+export function outlineItemCountWarning(outline: GenerateOutline): string | null {
+  const count = outline.sourceItemCount;
+  if (!count || outline.ideas.length >= count) return null;
+  const ideaWord = outline.ideas.length === 1 ? "idea" : "ideas";
+  const itemWord = count === 1 ? "item" : "items";
+  return `The outline has ${outline.ideas.length} ${ideaWord}, but the source has ${count} ${itemWord}. Check that nothing was dropped.`;
 }
 
 function bulletLine(line: string): string | null {
@@ -206,7 +237,7 @@ function bulletLine(line: string): string | null {
   return match?.[1]?.trim() || null;
 }
 
-/** Turn a title plus 5 to 8 bullets into a simple linear outline. */
+/** Turn a title plus 5 to 12 bullets into a simple linear outline. */
 export function parseBulletSummary(text: string): GenerateOutline | null {
   const lines = stripMarkdownFences(text)
     .split(/\r?\n/)
@@ -227,6 +258,7 @@ export function parseBulletSummary(text: string): GenerateOutline | null {
   const numbered = stripMarkdownFences(text)
     .split(/\r?\n/)
     .some((line) => /^\s*\d+[.)]\s+/.test(line));
+  const compactList = numbered && bullets.length >= 9;
   return {
     title,
     sourceLabel: "",
@@ -238,8 +270,9 @@ export function parseBulletSummary(text: string): GenerateOutline | null {
       iconId: null,
     })),
     links: [],
-    flow: "linear",
+    flow: compactList ? "grid" : "linear",
     structure: structureForBulletFallback(numbered, bullets.length),
+    sourceItemCount: bullets.length,
   };
 }
 

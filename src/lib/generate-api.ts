@@ -7,6 +7,7 @@ import {
   GENERATE_BODY_LIMIT_BYTES,
   isAzureTextTooLong,
   readGenerateAzureEnv,
+  requestAzureNotes,
   requestAzureOutline,
   sanitizeCatalogue,
   type AzureFetch,
@@ -31,12 +32,16 @@ import {
   TEXT_TOO_LONG_MESSAGE,
   UNLOCK_FIRST_MESSAGE,
   WRONG_PASSPHRASE_MESSAGE,
+  AZURE_JOB_TOO_LONG_MESSAGE,
 } from "./generate-messages";
 import { takeOutlineSlot, takeUnlockAttempt } from "./generate-rate-limit";
+import { azureJobTooLarge } from "./generate-chunk";
+import { fetchPublicYoutubeTranscript, type YoutubeFetch } from "./generate-youtube-transcript";
 
 export interface GenerateApiDeps {
   env?: Record<string, string | undefined>;
   fetchImpl?: AzureFetch;
+  youtubeFetch?: YoutubeFetch;
   now?: number;
 }
 
@@ -170,9 +175,10 @@ export async function handleGenerateOutline(request: Request, deps: GenerateApiD
   if (!body.ok) return body.response;
   const record =
     body.value && typeof body.value === "object" && !Array.isArray(body.value)
-      ? (body.value as { text?: unknown; catalogue?: unknown })
+      ? (body.value as { text?: unknown; catalogue?: unknown; mode?: unknown; part?: unknown; total?: unknown })
       : {};
   const text = typeof record.text === "string" ? record.text : "";
+  const mode = record.mode === "notes" || record.mode === "merge" ? record.mode : "outline";
   if (!text.trim()) {
     return json({ error: "Paste some text first." }, 400);
   }
@@ -180,12 +186,35 @@ export async function handleGenerateOutline(request: Request, deps: GenerateApiD
     logGenerate("generate_outline", { status: 413 });
     return json({ error: TEXT_TOO_LONG_MESSAGE }, 413);
   }
+  if (mode === "outline" && azureJobTooLarge(text)) {
+    logGenerate("generate_outline", { status: 413 });
+    return json({ error: AZURE_JOB_TOO_LONG_MESSAGE }, 413);
+  }
+  if (mode === "notes") {
+    const part = typeof record.part === "number" ? record.part : 1;
+    const total = typeof record.total === "number" ? record.total : 1;
+    const notesResult = await requestAzureNotes({
+      env,
+      text,
+      part,
+      total,
+      fetchImpl: deps.fetchImpl,
+    });
+    logGenerate("generate_outline", {
+      status: notesResult.ok ? 200 : notesResult.status,
+      promptTokens: notesResult.promptTokens,
+      completionTokens: notesResult.completionTokens,
+    });
+    if (!notesResult.ok) return json({ error: notesResult.error }, notesResult.status);
+    return json({ notes: notesResult.notes });
+  }
   const catalogue = sanitizeCatalogue(record.catalogue);
   const result = await requestAzureOutline({
     env,
     text,
     catalogue,
     fetchImpl: deps.fetchImpl,
+    mergeNotes: mode === "merge",
   });
   logGenerate("generate_outline", {
     status: result.ok ? 200 : result.status,
@@ -194,4 +223,29 @@ export async function handleGenerateOutline(request: Request, deps: GenerateApiD
   });
   if (!result.ok) return json({ error: result.error }, result.status);
   return json({ answer: result.answer });
+}
+
+export async function handleGenerateYoutubeTranscript(request: Request, deps: GenerateApiDeps = {}): Promise<Response> {
+  if (request.method !== "POST") return methodNotAllowed();
+  const env = configuredEnv(deps);
+  if (!env) {
+    logGenerate("generate_youtube", { status: 503, configured: false });
+    return json({ error: AZURE_SETUP_MISSING_MESSAGE }, 503);
+  }
+  const now = deps.now ?? Date.now();
+  const token = unlockedToken(request, env, now);
+  if (!token) {
+    logGenerate("generate_youtube", { status: 401 });
+    return json({ error: UNLOCK_FIRST_MESSAGE }, 401);
+  }
+  const body = await readJsonBody(request);
+  if (!body.ok) return body.response;
+  const url =
+    body.value && typeof body.value === "object" && !Array.isArray(body.value)
+      ? String((body.value as { url?: unknown }).url ?? "")
+      : "";
+  const result = await fetchPublicYoutubeTranscript(url, deps.youtubeFetch ?? fetch);
+  logGenerate("generate_youtube", { status: result.ok ? 200 : 422, found: result.ok });
+  if (!result.ok) return json({ error: result.error }, 422);
+  return json({ videoId: result.videoId, title: result.title, transcript: result.transcript });
 }

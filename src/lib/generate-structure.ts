@@ -281,11 +281,27 @@ export function parseOutlineStructure(value: unknown): OutlineStructure | undefi
 
 export function structureForBulletFallback(numbered: boolean, ideaCount: number): OutlineStructure {
   if (numbered) {
-    return defaultStructure(
+    const compact = ideaCount >= 9;
+    const structure = defaultStructure(
       "sequence",
-      "The simpler summary is a numbered list, so a step-by-step path fits.",
+      compact
+        ? "The simpler summary is a numbered list, so a compact numbered grid fits on one page."
+        : "The simpler summary is a numbered list, so a step-by-step path fits.",
       `Read the ${ideaCount} ideas in order, from 1 to ${ideaCount}.`,
     );
+    if (compact) {
+      structure.drawingHint = `Draw a compact numbered grid with ${ideaCount} short boxes, so the list fits on one paper page.`;
+    }
+    return structure;
+  }
+  if (ideaCount >= 9) {
+    const structure = defaultStructure(
+      "radial",
+      "The simpler summary has many ideas, so a compact hub-and-spoke or grid layout fits on one page.",
+      `Put the title in the centre and one of the ${ideaCount} ideas on each spoke.`,
+    );
+    structure.drawingHint = `Write the title in the centre and place the ${ideaCount} ideas around it in a compact grid.`;
+    return structure;
   }
   return defaultStructure(
     "radial",

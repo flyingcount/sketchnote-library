@@ -3,8 +3,10 @@ import {
   extractJsonObjectText,
   HANDOFF_CHAR_LIMIT,
   isSourceTooLong,
+  outlineItemCountWarning,
   parseBulletSummary,
   parseHandoffAnswer,
+  sourceItemCountLabel,
   stripMarkdownFences,
   TRY_AGAIN_INSTRUCTION,
   validateOutline,
@@ -48,6 +50,60 @@ describe("validateOutline", () => {
   it("rejects a missing title or too few ideas", () => {
     expect(validateOutline({ ...validOutline, title: "" })).toBeNull();
     expect(validateOutline({ ...validOutline, ideas: validOutline.ideas.slice(0, 3) })).toBeNull();
+  });
+
+  it("accepts a 10-item list and keeps every item in source order", () => {
+    const ideas = Array.from({ length: 10 }, (_, index) => ({
+      id: `idea-${index + 1}`,
+      phrase: `List item ${index + 1}`,
+      iconHint: "check",
+    }));
+    const outline = validateOutline({
+      title: "Ten things",
+      sourceLabel: "Talk",
+      sourceItemCount: 10,
+      ideas,
+      links: [],
+      flow: "grid",
+    });
+    expect(outline?.ideas).toHaveLength(10);
+    expect(outline?.ideas.map((idea) => idea.phrase)).toEqual(ideas.map((idea) => idea.phrase));
+    expect(outline?.sourceItemCount).toBe(10);
+    expect(outline?.flow).toBe("grid");
+    expect(outlineItemCountWarning(outline!)).toBeNull();
+    expect(sourceItemCountLabel(10)).toBe("10 items from the source");
+  });
+
+  it("accepts a grouped outline and warns when there are fewer ideas than source items", () => {
+    const outline = validateOutline({
+      title: "Workshop themes",
+      sourceItemCount: 14,
+      ideas: [
+        { id: "idea-1", phrase: "Start on paper", detail: "Pen first; no screen draft", iconHint: "pencil" },
+        { id: "idea-2", phrase: "Scan cleanly", detail: "Even light; crop the page", iconHint: "camera" },
+        { id: "idea-3", phrase: "File the scan", detail: "Name the file; add a date", iconHint: "folder" },
+        { id: "idea-4", phrase: "Snip icons", detail: "Keep a margin; reuse later", iconHint: "scissors" },
+        { id: "idea-5", phrase: "Build a palette", detail: "Label each icon; add tags", iconHint: "grid" },
+        { id: "idea-6", phrase: "Practise often", detail: "Redraw from memory; compare", iconHint: "repeat" },
+      ],
+      links: [],
+      flow: "radial",
+    });
+    expect(outline?.ideas).toHaveLength(6);
+    expect(outline?.ideas[0]?.detail).toMatch(/Pen first/);
+    expect(outline?.sourceItemCount).toBe(14);
+    expect(outlineItemCountWarning(outline!)).toMatch(/6 ideas, but the source has 14 items/);
+  });
+
+  it("rejects more than 12 ideas and still accepts older outlines without a count", () => {
+    const thirteen = Array.from({ length: 13 }, (_, index) => ({
+      id: `idea-${index + 1}`,
+      phrase: `Idea ${index + 1}`,
+    }));
+    expect(validateOutline({ ...validOutline, ideas: thirteen })).toBeNull();
+    const older = validateOutline(validOutline);
+    expect(older?.ideas).toHaveLength(5);
+    expect(older?.sourceItemCount).toBeUndefined();
   });
 });
 
@@ -166,6 +222,22 @@ describe("parseHandoffAnswer", () => {
 4. Snip icons
 5. Practise later`);
     expect(numbered?.structure?.primary).toBe("sequence");
+    const ten = parseBulletSummary(`Ten drawing habits
+1. Draw on paper
+2. Scan the page
+3. File the scan
+4. Snip icons
+5. Practise later
+6. Keep a library
+7. Name each file
+8. Add a date
+9. Reuse icons
+10. Review weekly`);
+    expect(ten?.ideas).toHaveLength(10);
+    expect(ten?.ideas[9]?.phrase).toBe("Review weekly");
+    expect(ten?.sourceItemCount).toBe(10);
+    expect(ten?.flow).toBe("grid");
+    expect(ten?.structure?.drawingHint).toMatch(/numbered grid/);
     const parsed = parseHandoffAnswer(raw);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {

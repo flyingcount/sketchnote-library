@@ -67,6 +67,13 @@ describe("bullet fallback structure", () => {
     expect(structureForBulletFallback(true, 5).primary).toBe("sequence");
     expect(structureForBulletFallback(false, 5).primary).toBe("radial");
   });
+
+  it("uses a compact numbered grid hint for a 10-item list", () => {
+    const structure = structureForBulletFallback(true, 10);
+    expect(structure.primary).toBe("sequence");
+    expect(structure.drawingHint).toMatch(/numbered grid with 10/);
+    expect(structure.mapping).toMatch(/1 to 10/);
+  });
 });
 
 describe("prompt vocabulary", () => {

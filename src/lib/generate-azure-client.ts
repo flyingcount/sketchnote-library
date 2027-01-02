@@ -57,13 +57,14 @@ export async function lockGenerate(): Promise<void> {
 export async function requestAzureOutlineFromBrowser(input: {
   text: string;
   catalogue: Array<{ id: string; label: string; category: string; tags: string[] }>;
+  mode?: "outline" | "merge";
 }): Promise<{ ok: true; answer: string } | { ok: false; error: string }> {
   try {
     const response = await fetch("/api/generate/outline", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: input.text, catalogue: input.catalogue }),
+      body: JSON.stringify({ text: input.text, catalogue: input.catalogue, mode: input.mode ?? "outline" }),
     });
     if (!response.ok) return { ok: false, error: await readError(response, AZURE_SETUP_WRONG_MESSAGE) };
     const payload = (await response.json()) as { answer?: unknown };
@@ -75,3 +76,54 @@ export async function requestAzureOutlineFromBrowser(input: {
     return { ok: false, error: OFFLINE_GENERATE_MESSAGE };
   }
 }
+
+export async function requestAzureNotesFromBrowser(input: {
+  text: string;
+  part: number;
+  total: number;
+}): Promise<{ ok: true; notes: string } | { ok: false; error: string }> {
+  try {
+    const response = await fetch("/api/generate/outline", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: input.text, mode: "notes", part: input.part, total: input.total }),
+    });
+    if (!response.ok) return { ok: false, error: await readError(response, AZURE_SETUP_WRONG_MESSAGE) };
+    const payload = (await response.json()) as { notes?: unknown };
+    if (typeof payload.notes !== "string" || !payload.notes.trim()) {
+      return { ok: false, error: "The outline came back unreadable. Try again." };
+    }
+    return { ok: true, notes: payload.notes };
+  } catch {
+    return { ok: false, error: OFFLINE_GENERATE_MESSAGE };
+  }
+}
+
+export async function requestYoutubeTranscriptFromBrowser(
+  url: string,
+): Promise<{ ok: true; title: string; transcript: string } | { ok: false; error: string }> {
+  try {
+    const response = await fetch("/api/generate/youtube-transcript", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (!response.ok) return { ok: false, error: await readError(response, YOUTUBE_FALLBACK) };
+    const payload = (await response.json()) as { title?: unknown; transcript?: unknown };
+    if (typeof payload.transcript !== "string" || !payload.transcript.trim()) {
+      return { ok: false, error: YOUTUBE_FALLBACK };
+    }
+    return {
+      ok: true,
+      title: typeof payload.title === "string" ? payload.title : "",
+      transcript: payload.transcript,
+    };
+  } catch {
+    return { ok: false, error: OFFLINE_GENERATE_MESSAGE };
+  }
+}
+
+const YOUTUBE_FALLBACK =
+  "YouTube did not give this site the transcript. Paste the transcript instead, or use Summarise with Gemini.";

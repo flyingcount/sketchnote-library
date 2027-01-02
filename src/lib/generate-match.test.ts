@@ -41,4 +41,16 @@ describe("applyIconMatches", () => {
     expect(outline.ideas[0]?.iconId).toBe("bulb");
     expect(outline.ideas[1]?.iconId).toBeNull();
   });
+
+  it("matches icons for a 12-idea outline", () => {
+    const ideas = Array.from({ length: 12 }, (_, index) => ({
+      phrase: `Idea ${index + 1}`,
+      iconHint: index === 11 ? "spaceship" : "light bulb",
+      iconId: null as string | null,
+    }));
+    const outline = applyIconMatches({ ideas }, catalogue);
+    expect(outline.ideas).toHaveLength(12);
+    expect(outline.ideas[0]?.iconId).toBe("bulb");
+    expect(outline.ideas[11]?.iconId).toBeNull();
+  });
 });

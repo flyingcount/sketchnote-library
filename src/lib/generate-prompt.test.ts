@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildAzureChunkNotesPrompt,
+  buildAzureMergePrompt,
   buildAzurePastePrompt,
   buildPasteHandoffPrompt,
   buildPdfHandoffPrompt,
@@ -28,6 +30,10 @@ describe("buildPasteHandoffPrompt", () => {
     expect(prompt).toContain("id: icon-2");
     expect(prompt).not.toMatch(/image\/png|data:image|blob:/i);
     expect(prompt).toMatch(/5 to 8 ideas/);
+    expect(prompt).toMatch(/up to 12 ideas/);
+    expect(prompt).toMatch(/explicit list/);
+    expect(prompt).toMatch(/group them into 5 to 8 themes/);
+    expect(prompt).toContain("sourceItemCount");
     expect(prompt).toMatch(/Leave iconId as null/);
     expect(prompt).toContain("structure.primary");
     expect(prompt).toContain("journey: Journey or progress");
@@ -46,6 +52,16 @@ describe("buildPasteHandoffPrompt", () => {
     expect(azure).toBe(paste);
     expect(azure).toContain(JSON_SHAPE_EXAMPLE);
     expect(azure).toContain("structure.primary");
+    expect(azure).toMatch(/up to 12 ideas/);
+  });
+
+  it("asks chunk notes and the merge step to keep list items", () => {
+    const notes = buildAzureChunkNotesPrompt({ sourceText: "1. First\n2. Second", part: 1, total: 2 });
+    expect(notes).toMatch(/keep every item in order/i);
+    const merge = buildAzureMergePrompt({ notes: "Part 1: 1. First item\n2. Second item", catalogue });
+    expect(merge).toMatch(/keep every item in source order, up to 12 ideas/i);
+    expect(merge).toMatch(/Do not collapse those list items/i);
+    expect(merge).toContain("sourceItemCount");
   });
 });
 
