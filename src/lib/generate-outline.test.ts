@@ -6,11 +6,15 @@ import {
   outlineItemCountWarning,
   parseBulletSummary,
   parseHandoffAnswer,
+  PROMPT_PASTED_MESSAGE,
   sourceItemCountLabel,
   stripMarkdownFences,
   TRY_AGAIN_INSTRUCTION,
   validateOutline,
+  VIDEO_UNREADABLE_MESSAGE,
+  buildTryAgainPrompt,
 } from "./generate-outline";
+import { buildYoutubeHandoffPrompt } from "./generate-prompt";
 
 const validOutline = {
   title: "Paper first",
@@ -47,8 +51,8 @@ describe("validateOutline", () => {
     expect(outline?.flow).toBe("linear");
   });
 
-  it("rejects a missing title or too few ideas", () => {
-    expect(validateOutline({ ...validOutline, title: "" })).toBeNull();
+  it("fills a missing title from the first idea, and still rejects too few ideas", () => {
+    expect(validateOutline({ ...validOutline, title: "" })?.title).toBe("Draw on paper");
     expect(validateOutline({ ...validOutline, ideas: validOutline.ideas.slice(0, 3) })).toBeNull();
   });
 
@@ -244,6 +248,83 @@ describe("parseHandoffAnswer", () => {
       expect(parsed.usedBulletFallback).toBe(true);
       expect(parsed.notice).toMatch(/simpler bullet summary/i);
     }
+  });
+
+  it("reads fenced JSON that uses curly quotes, odd spaces, and a string item count", () => {
+    const raw = "Here is the outline:\n```json\n{\n\u00a0\u00a0“title”: “Paper first”,\n\u00a0\u00a0“sourceItemCount”: “10 items”,\n\u00a0\u00a0“ideas”: [\n\u00a0\u00a0\u00a0\u00a0{“phrase”: “Draw on paper”, “detail”: [{“text”: “Pen first”}, {“bullet”: “Shade later”}]},\n\u00a0\u00a0\u00a0\u00a0{“phrase”: “Scan the page”},\n\u00a0\u00a0\u00a0\u00a0{“phrase”: “Keep a library”},\n\u00a0\u00a0\u00a0\u00a0{“phrase”: “Snip icons”},\n\u00a0\u00a0\u00a0\u00a0{“phrase”: “Practise later”},\n\u00a0\u00a0],\n\u00a0\u00a0“links”: [{“from”: “idea-1”, “to”: “missing”, “label”: “then”}],\n\u00a0\u00a0“flow”: “Linear”,\n\u00a0\u00a0“structure”: {“primary”: “spiral galaxy”},\n}\n```\nHope that helps.";
+    const result = parseHandoffAnswer(raw);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.usedBulletFallback).toBe(false);
+      expect(result.outline.title).toBe("Paper first");
+      expect(result.outline.sourceItemCount).toBe(10);
+      expect(result.outline.ideas).toHaveLength(5);
+      expect(result.outline.ideas[0]?.detail).toMatch(/Pen first/);
+      expect(result.outline.ideas[0]?.detail).toMatch(/Shade later/);
+      expect(result.outline.links).toEqual([]);
+      expect(result.outline.structure?.primary).toBe("radial");
+    }
+  });
+
+  it("reads a Markdown-rendered Gemini answer with bold text and sub-bullets", () => {
+    const raw = `Here is your outline:
+
+**Paper first**
+
+1. **Draw on paper** — Pen and shading
+   - Use a dark pen
+2. **Scan the page** — Even light
+3. **Keep a library** — Name each file
+4. **Snip icons** — Keep a margin
+5. **Practise later** — Redraw from memory`;
+    const result = parseHandoffAnswer(raw);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.usedBulletFallback).toBe(true);
+      expect(result.outline.title).toBe("Paper first");
+      expect(result.outline.ideas).toHaveLength(5);
+      expect(result.outline.ideas[0]?.phrase).toBe("Draw on paper");
+      expect(result.outline.ideas[0]?.detail).toMatch(/Pen and shading/);
+      expect(result.outline.ideas[0]?.detail).toMatch(/Use a dark pen/);
+    }
+  });
+
+  it("says when the paste is the Generate prompt, including the prompt copied twice", () => {
+    const prompt = buildYoutubeHandoffPrompt({
+      target: "gemini",
+      youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9wgGcQ",
+      catalogue: [],
+    });
+    const doubled = `${prompt.trimEnd()}${buildTryAgainPrompt(prompt)}`;
+    expect(doubled).toContain("do not invent an outline.Return only the JSON object, with no other words.");
+    for (const raw of [prompt, doubled]) {
+      const result = parseHandoffAnswer(raw, prompt);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toBe(PROMPT_PASTED_MESSAGE);
+        expect(result.tryAgainPrompt).toBe("");
+      }
+    }
+  });
+
+  it("says when Gemini could not read the video", () => {
+    const result = parseHandoffAnswer("I can't watch this video or read its transcript.", "PROMPT");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe(VIDEO_UNREADABLE_MESSAGE);
+      expect(result.error).toMatch(/transcript/i);
+      expect(result.error).toMatch(/PDF/);
+    }
+  });
+
+  it("names the idea limit when the answer has too many ideas", () => {
+    const ideas = Array.from({ length: 14 }, (_, index) => ({
+      id: `idea-${index + 1}`,
+      phrase: `Idea ${index + 1}`,
+    }));
+    const result = parseHandoffAnswer(JSON.stringify({ title: "Too many", ideas, flow: "grid" }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("Found 14 ideas, the most is 12.");
   });
 });
 

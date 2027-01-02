@@ -36,6 +36,9 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("generate-azure-progress");
     expect(app).toContain("chunkProgressLabel");
     expect(app).toContain("Show transcript");
+    expect(app).toContain("generate-azure-feedback");
+    expect(app).toContain("generate-azure-gemini");
+    expect(app).toContain("YOUTUBE_TRANSCRIPT_STEPS");
     expect(read("src/lib/generate-chunk.ts")).toContain("Reading part");
     expect(read("src/lib/generate-azure-client.ts")).not.toMatch(/SKETCHNOTE_AZURE|OPENAI_API_KEY|openai\.azure\.com/i);
   });

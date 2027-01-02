@@ -245,7 +245,11 @@ export async function handleGenerateYoutubeTranscript(request: Request, deps: Ge
       ? String((body.value as { url?: unknown }).url ?? "")
       : "";
   const result = await fetchPublicYoutubeTranscript(url, deps.youtubeFetch ?? fetch);
-  logGenerate("generate_youtube", { status: result.ok ? 200 : 422, found: result.ok });
+  logGenerate("generate_youtube", {
+    status: result.ok ? 200 : 422,
+    found: result.ok,
+    reason: result.reason,
+  });
   if (!result.ok) return json({ error: result.error }, 422);
   return json({ videoId: result.videoId, title: result.title, transcript: result.transcript });
 }

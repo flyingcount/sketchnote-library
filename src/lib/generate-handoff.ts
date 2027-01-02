@@ -66,6 +66,9 @@ export function copyTextSync(
     area.style.opacity = "0.01";
     area.style.fontSize = "16px";
     doc.body.appendChild(area);
+    if (typeof document !== "undefined" && doc === (document as unknown as CopyDocumentLike)) {
+      document.getSelection()?.removeAllRanges();
+    }
     area.focus?.();
     area.select();
     area.setSelectionRange(0, text.length);
@@ -77,16 +80,8 @@ export function copyTextSync(
   }
 }
 
-async function writeWithClipboardApi(text: string, clipboard: ClipboardLike | undefined): Promise<boolean> {
+async function writeClipboardItem(text: string, clipboard: ClipboardLike | undefined): Promise<boolean> {
   if (!clipboard) return false;
-  if (clipboard.writeText) {
-    try {
-      await clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to ClipboardItem, which Safari sometimes allows when writeText fails.
-    }
-  }
   if (clipboard.write && typeof ClipboardItem !== "undefined") {
     try {
       const item = new ClipboardItem({
@@ -103,31 +98,32 @@ async function writeWithClipboardApi(text: string, clipboard: ClipboardLike | un
 
 const CLIPBOARD_WAIT_MS = 700;
 
-function settleWithin(promise: Promise<boolean>, ms: number): Promise<boolean> {
+function settleWithin(promise: Promise<boolean>, ms: number): Promise<"ok" | "failed" | "timeout"> {
   return new Promise((resolve) => {
     let done = false;
-    const finish = (value: boolean) => {
+    const finish = (value: "ok" | "failed" | "timeout") => {
       if (done) return;
       done = true;
       resolve(value);
     };
-    const timer = setTimeout(() => finish(false), ms);
+    const timer = setTimeout(() => finish("timeout"), ms);
     promise.then(
       (value) => {
         clearTimeout(timer);
-        finish(value);
+        finish(value ? "ok" : "failed");
       },
       () => {
         clearTimeout(timer);
-        finish(false);
+        finish("failed");
       },
     );
   });
 }
 
 /**
- * Start the clipboard write during the tap. writeText is started before any await.
- * A hung clipboard promise must not freeze the Copy button on Android.
+ * Copy the text once during the tap. The on-page copy runs first. The async
+ * clipboard write runs only when that copy fails, so Android cannot append the
+ * same prompt twice. A hung clipboard promise must not freeze the Copy button.
  */
 export async function copyTextDuringTap(
   text: string,
@@ -135,22 +131,20 @@ export async function copyTextDuringTap(
   doc: CopyDocumentLike | undefined = defaultDocument(),
 ): Promise<boolean> {
   if (!text) return false;
-  let writePromise: Promise<boolean> = Promise.resolve(false);
-  try {
-    if (clipboard?.writeText) {
+  if (copyTextSync(text, doc)) return true;
+  if (clipboard?.writeText) {
+    let writePromise: Promise<boolean> = Promise.resolve(false);
+    try {
       writePromise = clipboard.writeText(text).then(() => true).catch(() => false);
+    } catch {
+      writePromise = Promise.resolve(false);
     }
-  } catch {
-    writePromise = Promise.resolve(false);
+    const writeResult = await settleWithin(writePromise, CLIPBOARD_WAIT_MS);
+    if (writeResult === "ok") return true;
+    // A timed-out write may still finish. Do not write the same text again.
+    if (writeResult === "timeout") return false;
   }
-  const syncOk = copyTextSync(text, doc);
-  if (syncOk) {
-    void writePromise;
-    return true;
-  }
-  const writeOk = await settleWithin(writePromise, CLIPBOARD_WAIT_MS);
-  if (writeOk) return true;
-  return settleWithin(writeWithClipboardApi(text, clipboard), CLIPBOARD_WAIT_MS);
+  return settleWithin(writeClipboardItem(text, clipboard), CLIPBOARD_WAIT_MS).then((result) => result === "ok");
 }
 
 /** Copy text. Tries the tap-safe path used by Generate. */
