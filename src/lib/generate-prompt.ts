@@ -4,6 +4,7 @@
  */
 import { formatCatalogueForPrompt, type IconCatalogueEntry } from "./generate-match";
 import { HANDOFF_CHAR_LIMIT, JSON_SHAPE_EXAMPLE, TRY_AGAIN_INSTRUCTION } from "./generate-outline";
+import { structurePromptList } from "./generate-structure";
 
 export const GEMINI_HANDOFF_URL = "https://gemini.google.com/app";
 export const COPILOT_HANDOFF_URL = "https://copilot.microsoft.com/";
@@ -30,6 +31,9 @@ Rules:
 - iconHint is a few words naming a drawing that would fit the idea.
 - Leave iconId as null. The app matches icons on the device.
 - links show how ideas connect. Use the idea ids.
+- structure is optional for older answers, but include it. Pick the best primary structure for what the content is about, plus an optional secondary. Give a one-sentence reason, say how the key ideas map onto it, and give a short drawing hint for paper.
+- structure.primary and structure.secondary must be one of:
+${structurePromptList()}
 
 Icon Palette catalogue (labels and tags only, no pictures):
 `;

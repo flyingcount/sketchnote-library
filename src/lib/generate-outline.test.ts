@@ -79,6 +79,36 @@ describe("parseHandoffAnswer", () => {
     }
   });
 
+  it("keeps an older outline that has no structure field", () => {
+    const outline = validateOutline(validOutline);
+    expect(outline?.title).toBe("Paper first");
+    expect(outline?.structure).toBeUndefined();
+  });
+
+  it("reads a suggested structure and maps a synonym", () => {
+    const outline = validateOutline({
+      ...validOutline,
+      structure: {
+        primary: "time passing",
+        secondary: "progress",
+        reason: "The notes move forward through stages.",
+        mapping: "idea-1 is first and idea-5 is last.",
+        drawingHint: "Draw a line across the page.",
+      },
+    });
+    expect(outline?.structure?.primary).toBe("timeline");
+    expect(outline?.structure?.secondary).toBe("journey");
+  });
+
+  it("falls back to radial when the structure type is unknown", () => {
+    const outline = validateOutline({
+      ...validOutline,
+      structure: { primary: "spiral galaxy", reason: "Not a known layout." },
+    });
+    expect(outline?.title).toBe("Paper first");
+    expect(outline?.structure?.primary).toBe("radial");
+  });
+
   it("parses smart quotes and trailing commas from a Gemini-style answer", () => {
     const raw = `Here you go:
 {
@@ -114,6 +144,14 @@ describe("parseHandoffAnswer", () => {
     expect(outline?.ideas).toHaveLength(5);
     expect(outline?.flow).toBe("linear");
     expect(outline?.links).toEqual([]);
+    expect(outline?.structure?.primary).toBe("radial");
+    const numbered = parseBulletSummary(`Paper workflow
+1. Draw on paper
+2. Scan the page
+3. File the scan
+4. Snip icons
+5. Practise later`);
+    expect(numbered?.structure?.primary).toBe("sequence");
     const parsed = parseHandoffAnswer(raw);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {

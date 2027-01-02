@@ -170,7 +170,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.3** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.4** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -181,7 +181,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 12. Wait for the answer. Select the answer and copy it.
 13. Come back to Sketchnote Library. The Generate page should still show your paste. If the app reloaded, open **Generate** again; the draft comes back.
 14. Tap **Paste the answer**, paste the answer, then tap **Read the outline**.
-15. Read the title and the key ideas. If the answer was not usable, tap **Copy try-again prompt**, paste that into Gemini or Copilot, and try once more.
+15. Read the suggested structure, the drawing hint, the title, and the key ideas. If the answer was not usable, tap **Copy try-again prompt**, paste that into Gemini or Copilot, and try once more.
 
 ### Android phone
 
@@ -192,7 +192,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 5. Tap **Paste the text** and paste a short article.
 6. Tap **Copy prompt for Gemini** or **Copy prompt for Copilot**. Wait until it says **Copied ✓**.
 7. Tap **Open Gemini** or **Open Copilot**. Press and hold the message box, tap **Paste**, send it, and copy the answer.
-8. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and tap **Read the outline**.
+8. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and tap **Read the outline**. Check the suggested structure card above the ideas.
 
 ### Windows PC
 
@@ -203,7 +203,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 5. Click the **Paste the text** box and paste a short article.
 6. Click **Copy prompt for Gemini** or **Copy prompt for Copilot**. Wait until it says **Copied ✓**.
 7. Click **Open Gemini** or **Open Copilot**. Paste the prompt, send it, and copy the answer.
-8. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and click **Read the outline**.
+8. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and click **Read the outline**. Check the suggested structure card above the ideas.
 
 ## Practise drawing your icons
 
@@ -261,7 +261,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **Phase 5A** | Generate an outline from pasted text with Gemini or Copilot. No Azure setup, key, or server. |
 | **Phase 5B** | The same handoff flow also accepts an article PDF and a YouTube video. |
 | **1.1.2** | Copy the Generate prompt first, then open Gemini or Copilot, so the paste is the full prompt. |
-| **1.1.3 (this release)** | Read the outline always shows the outline or a clear error, and scrolls it into view on a phone. |
+| **1.1.3** | Read the outline always shows the outline or a clear error, and scrolls it into view on a phone. |
+| **1.1.4 (this release)** | Generate suggests an overall sketchnote structure, with a reason and a drawing hint for paper. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

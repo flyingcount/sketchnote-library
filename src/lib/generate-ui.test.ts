@@ -48,6 +48,19 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("answerRef.current?.value");
   });
 
+  it("shows a suggested structure card above the outline", () => {
+    const app = read("src/components/generate-app.tsx");
+    const structureIndex = app.indexOf('data-testid="generate-structure"');
+    const outlineIndex = app.indexOf('data-testid="generate-outline"');
+    expect(structureIndex).toBeGreaterThan(-1);
+    expect(outlineIndex).toBeGreaterThan(structureIndex);
+    expect(app).toContain("Suggested structure");
+    expect(app).toContain("Drawing hint:");
+    expect(app).toContain("StructureDiagram");
+    expect(app).toContain("scroll-mt-60");
+    expect(app).toContain("useOnline()");
+  });
+
   it("copies during the tap before saving, and opens Gemini only after a confirmed copy", () => {
     const app = read("src/components/generate-app.tsx");
     const copyIndex = app.indexOf("await copyTextDuringTap(prompt)");
