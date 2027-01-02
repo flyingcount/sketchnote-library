@@ -20,9 +20,17 @@ import { emitLibraryChange, emitLibrarySyncComplete, onLibraryChange } from "@/l
 import { queueImportedOcr } from "@/lib/imported-ocr";
 import {
   CONFIG_STORAGE_KEY,
+  clearStaleOneDriveAuth,
+  getOneDriveAuthStatus,
   getValidAccessToken,
+  hasOAuthCallbackParams,
+  markSilentOneDriveRenewAttempted,
+  prepareOneDriveLogin,
+  readNeedsOneDriveSignIn,
   readOneDriveConfig,
   readOneDriveSession,
+  resolveClientId,
+  shouldStartSilentOneDriveRenew,
   writeOneDriveConfig,
 } from "@/lib/onedrive-auth";
 import { syncWithOneDrive, type OneDriveSyncSummary } from "@/lib/onedrive-sync";
@@ -120,13 +128,19 @@ export function useAutoSync(): AutoSyncSnapshot & {
   const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const readSnapshotBits = useCallback(() => {
-    const session = readOneDriveSession();
+    const authStatus = getOneDriveAuthStatus();
+    const session = authStatus === "connected" ? readOneDriveSession() : null;
     const config = readOneDriveConfig();
-    setConnected(session !== null);
+    setConnected(authStatus === "connected");
     setAutoSyncEnabledState(isAutoSyncEnabled(config.autoSync));
     setLastSyncAt(config.lastSyncAt);
-    if (!session) setLastError(null);
-    return { session, config };
+    if (authStatus === "disconnected") setLastError(null);
+    if (authStatus === "needs-sign-in") {
+      setStatus("needs-sign-in");
+      const reason = readNeedsOneDriveSignIn()?.reason;
+      if (reason) setLastError(reason);
+    }
+    return { session, config, authStatus };
   }, []);
 
   const settleManual = useCallback((summary: OneDriveSyncSummary | null, err?: Error) => {
@@ -140,11 +154,18 @@ export function useAutoSync(): AutoSyncSnapshot & {
 
   const runSync = useCallback(
     async (reason: SyncReason) => {
-      const { session, config } = readSnapshotBits();
+      if (hasOAuthCallbackParams()) return;
+
+      const { session, config, authStatus } = readSnapshotBits();
       const online = typeof navigator === "undefined" ? true : navigator.onLine;
       const autoOn = isAutoSyncEnabled(config.autoSync);
       const manual = reason === "manual";
 
+      if (authStatus === "needs-sign-in") {
+        setStatus("needs-sign-in");
+        if (manual) settleManual(null, new Error("Your OneDrive sign-in expired. Tap Sign in again."));
+        return;
+      }
       if (!session) {
         setStatus("disconnected");
         if (manual) settleManual(null, new Error("OneDrive is not connected."));
@@ -234,6 +255,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
         const message = err instanceof Error ? err.message : "OneDrive sync failed.";
         if (classifySyncFailure(err) === "needs-sign-in") {
           setStatus("needs-sign-in");
+          setConnected(false);
         } else {
           setStatus("error");
         }
@@ -258,21 +280,47 @@ export function useAutoSync(): AutoSyncSnapshot & {
     });
     schedulerRef.current = scheduler;
 
+    const startSilentRenewIfNeeded = async () => {
+      const online = typeof navigator === "undefined" ? true : navigator.onLine;
+      if (!shouldStartSilentOneDriveRenew({ online, search: window.location.search })) return false;
+      const clientId = resolveClientId();
+      if (!clientId) return false;
+      markSilentOneDriveRenewAttempted();
+      try {
+        const url = await prepareOneDriveLogin({ clientId, prompt: "none", silent: true });
+        window.location.assign(url);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     queueMicrotask(() => {
       if (schedulerRef.current !== scheduler) return;
-      const { session, config } = readSnapshotBits();
-      if (!session) setStatus("disconnected");
+      if (hasOAuthCallbackParams()) return;
+      const currentSession = readOneDriveSession();
+      if (currentSession && getOneDriveAuthStatus() === "needs-sign-in") {
+        clearStaleOneDriveAuth();
+      }
+      const { session, config, authStatus } = readSnapshotBits();
+      if (authStatus === "needs-sign-in") setStatus("needs-sign-in");
+      else if (!session) setStatus("disconnected");
       else if (typeof navigator !== "undefined" && !navigator.onLine) setStatus("offline");
       else setStatus("idle");
 
-      if (session && (typeof navigator === "undefined" || navigator.onLine) && isAutoSyncEnabled(config.autoSync)) {
-        lastVisibleSyncRef.current = Date.now();
-        scheduler.requestSync("open");
+      if (typeof navigator === "undefined" || navigator.onLine) {
+        void startSilentRenewIfNeeded().then((started) => {
+          if (started || schedulerRef.current !== scheduler) return;
+          if (session && isAutoSyncEnabled(config.autoSync) && getOneDriveAuthStatus() === "connected") {
+            lastVisibleSyncRef.current = Date.now();
+            scheduler.requestSync("open");
+          }
+        });
       }
     });
 
     const stopChanges = onLibraryChange(() => {
-      const currentSession = readOneDriveSession();
+      const currentSession = getOneDriveAuthStatus() === "connected" ? readOneDriveSession() : null;
       const currentConfig = readOneDriveConfig();
       if (!currentSession || !isAutoSyncEnabled(currentConfig.autoSync)) return;
       if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -285,7 +333,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
     const maybeVisibleSync = () => {
       if (document.visibilityState !== "visible") return;
       readSnapshotBits();
-      const currentSession = readOneDriveSession();
+      const currentSession = getOneDriveAuthStatus() === "connected" ? readOneDriveSession() : null;
       const currentConfig = readOneDriveConfig();
       if (!currentSession || !isAutoSyncEnabled(currentConfig.autoSync)) return;
       if (!navigator.onLine) {
@@ -300,7 +348,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
 
     const onOnline = () => {
       readSnapshotBits();
-      const currentSession = readOneDriveSession();
+      const currentSession = getOneDriveAuthStatus() === "connected" ? readOneDriveSession() : null;
       const currentConfig = readOneDriveConfig();
       if (!currentSession) return;
       if (!isAutoSyncEnabled(currentConfig.autoSync)) {
@@ -311,7 +359,7 @@ export function useAutoSync(): AutoSyncSnapshot & {
     };
 
     const onOffline = () => {
-      if (readOneDriveSession()) setStatus("offline");
+      if (getOneDriveAuthStatus() === "connected") setStatus("offline");
     };
 
     const onStorage = (event: StorageEvent) => {
@@ -352,7 +400,11 @@ export function useAutoSync(): AutoSyncSnapshot & {
   }, []);
 
   const refreshConnection = useCallback(() => {
-    const { session, config } = readSnapshotBits();
+    const { session, config, authStatus } = readSnapshotBits();
+    if (authStatus === "needs-sign-in") {
+      setStatus("needs-sign-in");
+      return;
+    }
     if (!session) {
       setStatus("disconnected");
       return;

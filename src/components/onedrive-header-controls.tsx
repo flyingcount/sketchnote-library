@@ -44,7 +44,7 @@ export function OneDriveHeaderControls({ compact = false }: { compact?: boolean 
   return (
     <>
       <div className="flex items-center gap-1.5">
-        {sync.connected && sync.status !== "disconnected" && (
+        {(sync.connected || sync.status === "needs-sign-in") && sync.status !== "disconnected" && (
           <span
             className="inline-flex max-w-[7.5rem] items-center gap-1 truncate text-xs text-[#f7f2e7]/90 sm:max-w-none"
             title={label.title}
@@ -67,12 +67,12 @@ export function OneDriveHeaderControls({ compact = false }: { compact?: boolean 
         >
           <Cloud aria-hidden className="h-4 w-4" />
           {!compact && <span>OneDrive</span>}
-          {sync.connected && (
+          {(sync.connected || sync.status === "needs-sign-in") && (
             <span
               className={`h-2 w-2 rounded-full ${
                 sync.status === "needs-sign-in" || sync.status === "error" ? "bg-amber-300" : "bg-emerald-400"
               }`}
-              aria-label="Connected"
+              aria-label={sync.status === "needs-sign-in" ? "Sign in again" : "Connected"}
               data-testid="onedrive-connected-dot"
             />
           )}

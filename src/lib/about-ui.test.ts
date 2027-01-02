@@ -60,10 +60,19 @@ describe("About button and dialog", () => {
     expect(dialog).toContain("event.target === event.currentTarget");
   });
 
-  it("keeps the update banner and stamps version 1.0.1", () => {
+  it("keeps the update banner and stamps version 1.0.2", () => {
     const banner = read("src/components/update-banner.tsx");
     expect(banner).toContain("A newer version is available — Reload");
     const pkg = JSON.parse(read("package.json")) as { version: string };
-    expect(pkg.version).toBe("1.0.1");
+    expect(pkg.version).toBe("1.0.2");
+  });
+
+  it("asks for OneDrive sign-in again without requiring Disconnect first", () => {
+    const dialog = read("src/components/onedrive-dialog.tsx");
+    expect(dialog).toContain("Sign in again");
+    expect(dialog).toContain('data-testid="onedrive-signin-again-button"');
+    expect(dialog).toContain("You do not need to disconnect first");
+    const header = read("src/components/onedrive-header-controls.tsx");
+    expect(header).toContain('sync.status === "needs-sign-in" ? "Sign in again"');
   });
 });
