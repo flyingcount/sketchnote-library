@@ -197,7 +197,7 @@ These steps work only after Phase 5C is merged, the site has updated, and you ha
 
 1. Open Sketchnote Library and tap **Generate**.
 2. If a banner says **A newer version is available — Reload**, tap **Reload**.
-3. Tap **About** and check that **Version** is **1.1.16** or newer. Tap **Close**.
+3. Tap **About** and check that **Version** is **1.1.17** or newer. Tap **Close**.
 4. On **Generate**, find **Generate with Azure**.
 5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
 6. Type your generator passphrase and tap **Unlock**.
@@ -339,7 +339,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.16** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.17** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -444,7 +444,7 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.13** | The one-page layout can be edited: move and resize boxes, change words and icons, and undo. |
 | **1.1.14** | A generated page can be saved to the library, exported, and synced with its editable draft. |
 | **1.1.15** | Generate can print a light paper draft on A4 or Letter, and show a large reference view beside the paper. |
-| **1.1.16 (this release)** | Generate with Azure reads a loaded PDF on the phone, including files with no .pdf name, and shows progress or the error under the Azure button. |
+| **1.1.17 (this release)** | Generate with Azure reads a loaded PDF on the phone, including files with no .pdf name, and shows progress or the error under the Azure button. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 
