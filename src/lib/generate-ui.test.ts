@@ -64,6 +64,10 @@ describe("Generate handoff UI", () => {
     expect(outlineIndex).toBeGreaterThan(structureIndex);
     expect(app).toContain("Suggested structure");
     expect(app).toContain("Drawing hint:");
+    expect(app).toContain("generate-source-item-count");
+    expect(app).toContain("generate-item-count-warning");
+    expect(app).toContain("sourceItemCountLabel");
+    expect(app).toContain("outlineItemCountWarning");
     expect(app).toContain("StructureDiagram");
     expect(app).toContain("scroll-mt-60");
     expect(app).toContain("useOnline()");

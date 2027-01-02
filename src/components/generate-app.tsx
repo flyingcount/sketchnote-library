@@ -13,7 +13,12 @@ import {
   newTabBlockedMessage,
   pasteInstruction,
 } from "@/lib/generate-handoff";
-import { parseHandoffAnswer, type GenerateOutline } from "@/lib/generate-outline";
+import {
+  outlineItemCountWarning,
+  parseHandoffAnswer,
+  sourceItemCountLabel,
+  type GenerateOutline,
+} from "@/lib/generate-outline";
 import {
   fetchGenerateStatus,
   lockGenerate,
@@ -1033,6 +1038,20 @@ export function GenerateApp() {
               >
                 <h2 className="text-lg font-semibold">{outline.title}</h2>
                 {outline.sourceLabel && <p className="text-sm text-ink-soft">{outline.sourceLabel}</p>}
+                {outline.sourceItemCount ? (
+                  <p className="mt-1 text-sm text-ink-soft" data-testid="generate-source-item-count">
+                    {sourceItemCountLabel(outline.sourceItemCount)}
+                  </p>
+                ) : null}
+                {outlineItemCountWarning(outline) ? (
+                  <p
+                    role="status"
+                    data-testid="generate-item-count-warning"
+                    className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+                  >
+                    {outlineItemCountWarning(outline)}
+                  </p>
+                ) : null}
                 <p className="mt-1 text-sm text-ink-soft">Flow: {outline.flow}</p>
                 {session.parseNotice && <p className="mt-2 text-sm text-ink">{session.parseNotice}</p>}
                 <ol className="mt-4 space-y-3">
@@ -1041,7 +1060,7 @@ export function GenerateApp() {
                       <p className="font-semibold">
                         {index + 1}. {idea.phrase}
                       </p>
-                      {idea.detail && <p className="mt-1 text-sm text-ink-soft">{idea.detail}</p>}
+                      {idea.detail && <p className="mt-1 whitespace-pre-line text-sm text-ink-soft">{idea.detail}</p>}
                       <p className="mt-2 text-sm">
                         {idea.iconId ? (
                           <>Icon: {ideaIconLabel(idea, catalogue)}</>

@@ -74,6 +74,24 @@ describe("Azure Generate helpers", () => {
     expect(parseAzureOutlineText("not json")).toBeNull();
   });
 
+  it("accepts a 10-item Azure outline", () => {
+    const ten = {
+      ...outline,
+      title: "Ten things",
+      sourceItemCount: 10,
+      flow: "grid",
+      ideas: Array.from({ length: 10 }, (_, index) => ({
+        id: `idea-${index + 1}`,
+        phrase: `List item ${index + 1}`,
+        iconHint: "check",
+      })),
+    };
+    const parsed = parseAzureOutlineText(JSON.stringify(ten));
+    expect(parsed?.ideas).toHaveLength(10);
+    expect(parsed?.sourceItemCount).toBe(10);
+    expect(parsed?.ideas[9]?.phrase).toBe("List item 10");
+  });
+
   it("calls Azure with a fake fetch and retries once when JSON is broken", async () => {
     const calls: string[] = [];
     const fetchImpl: typeof fetch = async (input) => {
