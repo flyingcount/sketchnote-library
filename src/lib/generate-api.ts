@@ -34,7 +34,7 @@ import {
   WRONG_PASSPHRASE_MESSAGE,
   AZURE_JOB_TOO_LONG_MESSAGE,
 } from "./generate-messages";
-import { takeOutlineSlot, takeUnlockAttempt } from "./generate-rate-limit";
+import { takeOutlineSlot, takeUnlockAttempt, takeYoutubeAttempt, YOUTUBE_URL_LIMIT } from "./generate-rate-limit";
 import { azureJobTooLarge } from "./generate-chunk";
 import { fetchPublicYoutubeTranscript, type YoutubeFetch } from "./generate-youtube-transcript";
 
@@ -82,7 +82,7 @@ async function readJsonBody(
     return { ok: false, response: json({ error: BODY_TOO_LARGE_MESSAGE }, 413) };
   }
   const raw = await request.text();
-  if (raw.length > GENERATE_BODY_LIMIT_BYTES) {
+  if (new TextEncoder().encode(raw).length > GENERATE_BODY_LIMIT_BYTES) {
     return { ok: false, response: json({ error: BODY_TOO_LARGE_MESSAGE }, 413) };
   }
   if (!raw.trim()) return { ok: true, value: {} };
@@ -238,12 +238,21 @@ export async function handleGenerateYoutubeTranscript(request: Request, deps: Ge
     logGenerate("generate_youtube", { status: 401 });
     return json({ error: UNLOCK_FIRST_MESSAGE }, 401);
   }
+  const ip = clientIp(request);
+  if (!takeYoutubeAttempt(ip, now)) {
+    logGenerate("generate_youtube", { status: 429 });
+    return json({ error: RATE_LIMIT_MESSAGE }, 429);
+  }
   const body = await readJsonBody(request);
   if (!body.ok) return body.response;
   const url =
     body.value && typeof body.value === "object" && !Array.isArray(body.value)
       ? String((body.value as { url?: unknown }).url ?? "")
       : "";
+  if (url.length > YOUTUBE_URL_LIMIT) {
+    logGenerate("generate_youtube", { status: 400 });
+    return json({ error: "Paste a shorter YouTube link." }, 400);
+  }
   const result = await fetchPublicYoutubeTranscript(url, deps.youtubeFetch ?? fetch);
   logGenerate("generate_youtube", {
     status: result.ok ? 200 : 422,

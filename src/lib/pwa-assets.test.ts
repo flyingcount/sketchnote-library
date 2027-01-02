@@ -62,6 +62,8 @@ describe("service worker", () => {
     expect(sw).toContain('precachePage(cache, "/cheatsheet")');
     expect(sw).toContain('precachePage(cache, "/practice")');
     expect(sw).toContain('precachePage(cache, "/generate")');
+    expect(sw).toContain('precachePage(cache, "/generate/help")');
+    expect(sw).toContain('url.pathname === "/generate/help"');
     expect(sw).toContain('url.pathname === "/palette"');
     expect(sw).toContain('url.pathname === "/cheatsheet"');
     expect(sw).toContain('url.pathname === "/practice"');
@@ -92,7 +94,7 @@ describe("service worker", () => {
     expect(sw).toContain('type === "SKIP_WAITING"');
     expect(sw).toContain('type === "CLEAR_CACHES"');
     expect(sw).toContain("self.skipWaiting()");
-    expect(sw).toContain('const VERSION = "v14"');
+    expect(sw).toContain('const VERSION = "v15"');
     expect(sw).toContain("self.clients.claim()");
     expect(sw).toContain("self.clients.claim()");
   });
