@@ -130,6 +130,14 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - The in-progress draft (source, prompt, pasted answer, parsed outline) is saved in IndexedDB store `generate_session` so leaving for Gemini or Copilot, or an iPad Home Screen reload, restores the work. This draft is not synced and not included in backups.
 - IndexedDB `DB_VERSION` is 3 and adds `generate_session` only. Existing stores are left untouched. OneDrive manifests and tombstones are unchanged.
 
+## 5g. Phase 5B: Handoff PDF and YouTube
+
+- Generate accepts three sources: pasted text, an article PDF, or a YouTube link.
+- PDF files go through `validateUpload`. Text is extracted on the device with pdf.js `getTextContent()` via the existing Safari 16 `openPdf` path. The PDF bytes are not uploaded.
+- If the extract is nearly empty, Generate shows **This PDF has no selectable text. Try local text reading, or paste the article.** Local reading reuses the existing on-device OCR helper.
+- A YouTube URL is parsed on the device. The Gemini prompt contains the canonical watch link and asks Gemini to use the video. The Copilot prompt contains the link and reminds the user they can paste the transcript. **Paste the transcript** is always available. Handoff does not call a transcript server.
+- The in-progress draft also stores extracted PDF text, the PDF file name, the YouTube URL, and any pasted transcript.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)

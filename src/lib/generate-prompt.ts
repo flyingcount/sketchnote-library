@@ -50,6 +50,61 @@ ${source}
 `;
 }
 
+export interface PdfPromptInput {
+  extractedText: string;
+  fileName?: string;
+  catalogue: IconCatalogueEntry[];
+}
+
+export function buildPdfHandoffPrompt(input: PdfPromptInput): string {
+  const name = input.fileName?.trim();
+  const heading = name ? `Article PDF text extracted on this device from ${name}:` : "Article PDF text extracted on this device:";
+  return `${SHARED_RULES}${formatCatalogueForPrompt(input.catalogue)}
+
+${heading}
+"""
+${input.extractedText.trim()}
+"""
+`;
+}
+
+export interface YoutubePromptInput {
+  target: HandoffTarget;
+  youtubeUrl: string;
+  transcriptText?: string;
+  catalogue: IconCatalogueEntry[];
+}
+
+export function buildYoutubeHandoffPrompt(input: YoutubePromptInput): string {
+  const transcript = input.transcriptText?.trim() ?? "";
+  const catalogue = formatCatalogueForPrompt(input.catalogue);
+  if (transcript) {
+    return `${SHARED_RULES}${catalogue}
+
+YouTube video: ${input.youtubeUrl}
+
+Transcript pasted by the user:
+"""
+${transcript}
+"""
+`;
+  }
+  if (input.target === "gemini") {
+    return `${SHARED_RULES}${catalogue}
+
+YouTube video: ${input.youtubeUrl}
+
+Use the YouTube video at that link as the source. If you cannot read the video, say so in one short sentence and do not invent an outline.
+`;
+  }
+  return `${SHARED_RULES}${catalogue}
+
+YouTube video: ${input.youtubeUrl}
+
+Try to use the YouTube video at that link as the source. If you cannot read the video, say so in one short sentence. The user can paste the transcript instead.
+`;
+}
+
 export function sourceTooLongMessage(): string {
   return "This source is too long. Paste a shorter part, or split it.";
 }

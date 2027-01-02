@@ -133,6 +133,32 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - If the iPad cannot copy automatically, the prompt stays on screen with **Copy prompt** and **Select all**.
 - If you leave Generate to use Gemini or Copilot, the draft stays on this device. Opening Generate again brings the paste, prompt, and answer back.
 
+### Phase 5B: Article PDF and YouTube
+
+- On **Generate**, tap **Article PDF** to choose a PDF from Files. The PDF stays on this device. The app reads the text and puts that text in the prompt.
+- If the PDF is a picture with no selectable text, tap **Try local text reading** or **Paste the article**.
+- Tap **YouTube** and paste a video link. Gemini’s prompt uses the link. Copilot’s prompt uses the link and still offers **Paste the transcript**.
+- The draft still saves the extracted PDF text and the YouTube link if you leave and come back.
+
+## Summarise an article PDF
+
+1. Open Sketchnote Library and tap **Generate**.
+2. Tap **Article PDF**.
+3. Tap the file button and choose a PDF. On the iPad, this opens the Files app.
+4. Wait until the app says it read the text, or until it says the PDF has no selectable text.
+5. If it has no selectable text, tap **Try local text reading**, or tap **Paste the article** and paste the words yourself.
+6. Tap **Summarise with Gemini** or **Summarise with Copilot**.
+7. Paste the prompt, copy the answer, come back, paste the answer, and tap **Read the outline**.
+
+## Summarise a YouTube video
+
+1. Open Sketchnote Library and tap **Generate**.
+2. Tap **YouTube**.
+3. Paste the video link.
+4. Tap **Summarise with Gemini** if you want Gemini to try the video from the link.
+5. Tap **Summarise with Copilot** if you want Copilot to try the link. If Copilot cannot read the video, paste the transcript into **Paste the transcript**, then summarise again.
+6. Copy the answer, come back, paste it into **Paste the answer**, and tap **Read the outline**.
+
 ## Summarise pasted text with Gemini or Copilot
 
 These steps work on iPad, Android, and Windows. You do not need Azure.
@@ -142,7 +168,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.0** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.1** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -230,7 +256,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **Phase 4C** | Notebooks / Collections: group sketchnotes into notebooks such as Books, Meetings, Talks, and Music, and filter the gallery by notebook. |
 | **Phase 4D** | One-tap ink recolouring on the Icon Palette, PowerPoint-ready SVG download, and bulk ZIP export of the icons currently showing. |
 | **Phase 4E** | Visual vocabulary practice at `/practice`: recall and sketch your own Palette icons, reveal the drawing, and repeat the tricky ones. |
-| **Phase 5A (this release)** | Generate an outline from pasted text with Gemini or Copilot. No Azure setup, key, or server. |
+| **Phase 5A** | Generate an outline from pasted text with Gemini or Copilot. No Azure setup, key, or server. |
+| **Phase 5B (this release)** | The same handoff flow also accepts an article PDF and a YouTube video. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

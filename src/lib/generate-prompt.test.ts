@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildPasteHandoffPrompt, COPILOT_HANDOFF_URL, GEMINI_HANDOFF_URL, handoffUrl } from "./generate-prompt";
+import {
+  buildPasteHandoffPrompt,
+  buildPdfHandoffPrompt,
+  buildYoutubeHandoffPrompt,
+  COPILOT_HANDOFF_URL,
+  GEMINI_HANDOFF_URL,
+  handoffUrl,
+} from "./generate-prompt";
 import { JSON_SHAPE_EXAMPLE } from "./generate-outline";
 
 const catalogue = [
@@ -27,6 +34,51 @@ describe("buildPasteHandoffPrompt", () => {
     const prompt = buildPasteHandoffPrompt({ sourceText: "Hello", catalogue: [] });
     expect(prompt).toContain("Icon Palette is empty");
     expect(prompt).toContain("Hello");
+  });
+});
+
+describe("PDF and YouTube handoff prompts", () => {
+  it("puts extracted PDF text in the prompt and does not mention uploading the file", () => {
+    const prompt = buildPdfHandoffPrompt({
+      extractedText: "The article explains why sketchnotes start on paper.",
+      fileName: "article.pdf",
+      catalogue,
+    });
+    expect(prompt).toContain("The article explains why sketchnotes start on paper.");
+    expect(prompt).toContain("article.pdf");
+    expect(prompt).toContain("extracted on this device");
+    expect(prompt).not.toMatch(/upload/i);
+  });
+
+  it("puts the YouTube link in the Gemini prompt and does not fetch a transcript", () => {
+    const prompt = buildYoutubeHandoffPrompt({
+      target: "gemini",
+      youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9wgGcQ",
+      catalogue,
+    });
+    expect(prompt).toContain("https://www.youtube.com/watch?v=dQw4w9wgGcQ");
+    expect(prompt).toMatch(/Use the YouTube video/);
+    expect(prompt).not.toMatch(/transcript server|youtube-transcript|\/api\/generate/i);
+  });
+
+  it("lets Copilot try the link and still mentions pasting the transcript", () => {
+    const prompt = buildYoutubeHandoffPrompt({
+      target: "copilot",
+      youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9wgGcQ",
+      catalogue,
+    });
+    expect(prompt).toContain("https://www.youtube.com/watch?v=dQw4w9wgGcQ");
+    expect(prompt).toMatch(/paste the transcript/i);
+  });
+
+  it("uses a pasted transcript when one is provided", () => {
+    const prompt = buildYoutubeHandoffPrompt({
+      target: "copilot",
+      youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9wgGcQ",
+      transcriptText: "Welcome to the talk about paper notes.",
+      catalogue,
+    });
+    expect(prompt).toContain("Welcome to the talk about paper notes.");
   });
 });
 

@@ -13,6 +13,8 @@ import {
 import { parseHandoffAnswer, type GenerateOutline } from "@/lib/generate-outline";
 import {
   buildPasteHandoffPrompt,
+  buildPdfHandoffPrompt,
+  buildYoutubeHandoffPrompt,
   emptyPasteMessage,
   handoffAppName,
   handoffUrl,
@@ -20,12 +22,17 @@ import {
   type HandoffTarget,
 } from "@/lib/generate-prompt";
 import { isSourceTooLong } from "@/lib/generate-outline";
+import { EMPTY_PDF_TEXT_MESSAGE, extractPdfText, isPdfTextTooEmpty } from "@/lib/generate-pdf";
+import { canonicalYouTubeUrl, invalidYouTubeMessage, parseYouTubeVideoId } from "@/lib/generate-youtube";
 import {
   emptyGenerateSession,
   sessionHasContent,
   stampSession,
   type GenerateSession,
+  type GenerateSourceKind,
 } from "@/lib/generate-session";
+import { validateUpload } from "@/lib/files";
+import { runOcrOnBlob } from "@/lib/ocr-client";
 import { getStore } from "@/lib/storage";
 import type { SnippedIcon } from "@/lib/types";
 
@@ -45,8 +52,12 @@ export function GenerateApp() {
   const [session, setSession] = useState<GenerateSession>(emptyGenerateSession());
   const [status, setStatus] = useState("");
   const [tabBlocked, setTabBlocked] = useState<HandoffTarget | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfEmpty, setPdfEmpty] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
   const tryAgainRef = useRef<HTMLTextAreaElement | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfFileRef = useRef<File | null>(null);
   const sessionRef = useRef(session);
   const readyRef = useRef(false);
 
@@ -86,6 +97,7 @@ export function GenerateApp() {
         if (saved && sessionHasContent(saved)) {
           sessionRef.current = saved;
           setSession(saved);
+          setPdfEmpty(saved.sourceKind === "pdf" && Boolean(saved.pdfFileName) && isPdfTextTooEmpty(saved.extractedText));
           setStatus("Restored the Generate draft from this device.");
         }
         readyRef.current = true;
@@ -131,8 +143,55 @@ export function GenerateApp() {
     }
   };
 
-  const buildPrompt = (): string | null => {
-    const source = sessionRef.current.sourceText;
+  const sourceReady = (): boolean => {
+    const current = sessionRef.current;
+    if (current.sourceKind === "pdf") {
+      return Boolean(current.extractedText.trim()) && !isPdfTextTooEmpty(current.extractedText) && !isSourceTooLong(current.extractedText);
+    }
+    if (current.sourceKind === "youtube") {
+      if (!parseYouTubeVideoId(current.youtubeUrl)) return false;
+      return !current.transcriptText.trim() || !isSourceTooLong(current.transcriptText);
+    }
+    return Boolean(current.sourceText.trim()) && !isSourceTooLong(current.sourceText);
+  };
+
+  const buildPrompt = (target: HandoffTarget): string | null => {
+    const current = sessionRef.current;
+    if (current.sourceKind === "pdf") {
+      if (!current.extractedText.trim() || isPdfTextTooEmpty(current.extractedText)) {
+        setStatus(EMPTY_PDF_TEXT_MESSAGE);
+        setPdfEmpty(true);
+        return null;
+      }
+      if (isSourceTooLong(current.extractedText)) {
+        setStatus(sourceTooLongMessage());
+        return null;
+      }
+      return buildPdfHandoffPrompt({
+        extractedText: current.extractedText,
+        fileName: current.pdfFileName,
+        catalogue,
+      });
+    }
+    if (current.sourceKind === "youtube") {
+      const videoId = parseYouTubeVideoId(current.youtubeUrl);
+      if (!videoId) {
+        setStatus(invalidYouTubeMessage());
+        return null;
+      }
+      const youtubeUrl = canonicalYouTubeUrl(videoId);
+      if (current.transcriptText.trim() && isSourceTooLong(current.transcriptText)) {
+        setStatus(sourceTooLongMessage());
+        return null;
+      }
+      return buildYoutubeHandoffPrompt({
+        target,
+        youtubeUrl,
+        transcriptText: current.transcriptText,
+        catalogue,
+      });
+    }
+    const source = current.sourceText;
     if (!source.trim()) {
       setStatus(emptyPasteMessage());
       return null;
@@ -145,7 +204,7 @@ export function GenerateApp() {
   };
 
   const startHandoff = async (target: HandoffTarget) => {
-    const prompt = buildPrompt();
+    const prompt = buildPrompt(target);
     if (!prompt) return;
     setTabBlocked(null);
     await persist({
@@ -221,6 +280,8 @@ export function GenerateApp() {
     sessionRef.current = empty;
     setSession(empty);
     setTabBlocked(null);
+    setPdfEmpty(false);
+    pdfFileRef.current = null;
     setStatus("Cleared the Generate draft.");
     try {
       await getStore().clearGenerateSession();
@@ -229,8 +290,65 @@ export function GenerateApp() {
     }
   };
 
+  const pickPdf = async (file: File | undefined) => {
+    if (!file) return;
+    setPdfBusy(true);
+    setPdfEmpty(false);
+    try {
+      const check = await validateUpload(file);
+      if (!check.ok || check.mimeType !== "application/pdf") {
+        setStatus(check.ok ? "Choose a PDF file." : `${file.name} ${check.reason}.`);
+        return;
+      }
+      pdfFileRef.current = file;
+      const extracted = await extractPdfText(file);
+      const empty = isPdfTextTooEmpty(extracted.text);
+      setPdfEmpty(empty);
+      await persist({
+        ...sessionRef.current,
+        sourceKind: "pdf",
+        pdfFileName: file.name,
+        extractedText: extracted.text,
+        prompt: "",
+      });
+      setStatus(empty ? EMPTY_PDF_TEXT_MESSAGE : `Read the text from ${file.name} on this device.`);
+    } catch {
+      setPdfEmpty(true);
+      setStatus(EMPTY_PDF_TEXT_MESSAGE);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const runLocalPdfOcr = async () => {
+    const file = pdfFileRef.current;
+    if (!file) {
+      setStatus("Choose the PDF again, then tap Try local text reading.");
+      pdfInputRef.current?.click();
+      return;
+    }
+    setPdfBusy(true);
+    try {
+      const text = await runOcrOnBlob(file, "application/pdf", (progress) => setStatus(progress.status));
+      const empty = isPdfTextTooEmpty(text);
+      setPdfEmpty(empty);
+      await persist({
+        ...sessionRef.current,
+        sourceKind: "pdf",
+        pdfFileName: file.name,
+        extractedText: text,
+      });
+      setStatus(empty ? EMPTY_PDF_TEXT_MESSAGE : "Local text reading finished. You can summarise now.");
+    } catch {
+      setStatus("Local text reading could not finish. Paste the article instead.");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const source = session.sourceText;
   const outline = session.outline;
+  const sourceKind = session.sourceKind;
 
   return (
     <div className="min-h-dvh pb-[env(safe-area-inset-bottom)]">
@@ -242,7 +360,8 @@ export function GenerateApp() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Generate</h1>
             <p className="text-sm text-ink-soft">
-              Turn pasted text into a sketchnote outline with Gemini or Copilot. No Azure setup is needed.
+              Turn pasted text, an article PDF, or a YouTube video into a sketchnote outline with Gemini or Copilot. No
+              Azure setup is needed.
             </p>
           </div>
         </div>
@@ -273,19 +392,135 @@ export function GenerateApp() {
 
         {ready && (
           <div className="mt-5 space-y-5">
-            <section className="rounded-2xl border border-line bg-card p-4 shadow-sm" aria-label="Paste source text">
-              <label htmlFor="generate-source" className="text-lg font-semibold">
-                Paste the text
-              </label>
-              <p className="mt-1 text-sm text-ink-soft">A short article, notes, or a transcript. Keep it under 40,000 characters.</p>
-              <textarea
-                id="generate-source"
-                data-testid="generate-source"
-                className="mt-3 min-h-40 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
-                value={source}
-                onChange={(event) => updateField({ sourceText: event.target.value, sourceKind: "paste" })}
-                placeholder="Paste the article or notes here"
-              />
+            <section className="rounded-2xl border border-line bg-card p-4 shadow-sm" aria-label="Choose a source">
+              <h2 className="text-lg font-semibold">Choose a source</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(
+                  [
+                    ["paste", "Paste text"],
+                    ["pdf", "Article PDF"],
+                    ["youtube", "YouTube"],
+                  ] as Array<[GenerateSourceKind, string]>
+                ).map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    data-testid={`generate-source-${kind}`}
+                    aria-pressed={sourceKind === kind}
+                    className={`tap rounded-xl px-4 font-semibold ${
+                      sourceKind === kind ? "bg-accent text-white" : "border border-line bg-paper-deep"
+                    }`}
+                    onClick={() => updateField({ sourceKind: kind })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {sourceKind === "paste" && (
+                <>
+                  <label htmlFor="generate-source" className="mt-4 block text-lg font-semibold">
+                    Paste the text
+                  </label>
+                  <p className="mt-1 text-sm text-ink-soft">A short article, notes, or a transcript. Keep it under 40,000 characters.</p>
+                  <textarea
+                    id="generate-source"
+                    data-testid="generate-source"
+                    className="mt-3 min-h-40 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
+                    value={source}
+                    onChange={(event) => updateField({ sourceText: event.target.value, sourceKind: "paste" })}
+                    placeholder="Paste the article or notes here"
+                  />
+                </>
+              )}
+
+              {sourceKind === "pdf" && (
+                <div className="mt-4">
+                  <p className="text-lg font-semibold">Article PDF</p>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    The PDF stays on this device. The app reads the text here and puts that text in the prompt.
+                  </p>
+                  <input
+                    ref={pdfInputRef}
+                    data-testid="generate-pdf"
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    className="mt-3 block w-full text-sm"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      void pickPdf(file);
+                    }}
+                  />
+                  {session.pdfFileName && <p className="mt-2 text-sm">Chosen file: {session.pdfFileName}</p>}
+                  {pdfBusy && <p className="mt-2 text-sm text-ink-soft">Reading the PDF…</p>}
+                  {session.extractedText && !pdfEmpty && (
+                    <textarea
+                      data-testid="generate-pdf-text"
+                      readOnly
+                      className="mt-3 min-h-32 w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm"
+                      value={session.extractedText}
+                    />
+                  )}
+                  {pdfEmpty && (
+                    <div className="mt-3 rounded-xl border border-line bg-paper px-3 py-3" data-testid="generate-pdf-empty">
+                      <p>{EMPTY_PDF_TEXT_MESSAGE}</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          data-testid="generate-pdf-ocr"
+                          className="tap rounded-xl bg-accent px-4 font-semibold text-white"
+                          onClick={() => void runLocalPdfOcr()}
+                        >
+                          Try local text reading
+                        </button>
+                        <button
+                          type="button"
+                          className="tap rounded-xl border border-line px-4 font-semibold"
+                          onClick={() => updateField({ sourceKind: "paste" })}
+                        >
+                          Paste the article
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {sourceKind === "youtube" && (
+                <div className="mt-4">
+                  <label htmlFor="generate-youtube" className="text-lg font-semibold">
+                    YouTube link
+                  </label>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    Gemini can often read the video from the link. Copilot can try the same link. If it cannot, paste the
+                    transcript.
+                  </p>
+                  <input
+                    id="generate-youtube"
+                    data-testid="generate-youtube"
+                    type="url"
+                    inputMode="url"
+                    className="mt-3 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
+                    value={session.youtubeUrl}
+                    onChange={(event) => updateField({ youtubeUrl: event.target.value, sourceKind: "youtube" })}
+                    placeholder="https://www.youtube.com/watch?v=…"
+                  />
+                  <label htmlFor="generate-transcript" className="mt-4 block font-semibold">
+                    Paste the transcript
+                  </label>
+                  <p className="mt-1 text-sm text-ink-soft">Use this if Gemini or Copilot cannot read the video.</p>
+                  <textarea
+                    id="generate-transcript"
+                    data-testid="generate-transcript"
+                    className="mt-3 min-h-32 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
+                    value={session.transcriptText}
+                    onChange={(event) => updateField({ transcriptText: event.target.value, sourceKind: "youtube" })}
+                    placeholder="Paste the transcript here if needed"
+                  />
+                </div>
+              )}
+
               <div className="mt-3 flex flex-wrap gap-2">
                 <a
                   href={handoffUrl("gemini")}
@@ -294,9 +529,7 @@ export function GenerateApp() {
                   data-testid="generate-gemini"
                   className="tap inline-flex items-center gap-2 rounded-xl bg-accent px-4 font-semibold text-white"
                   onClick={(event) => {
-                    if (!sessionRef.current.sourceText.trim() || isSourceTooLong(sessionRef.current.sourceText)) {
-                      event.preventDefault();
-                    }
+                    if (!sourceReady()) event.preventDefault();
                     void startHandoff("gemini");
                   }}
                 >
@@ -310,9 +543,7 @@ export function GenerateApp() {
                   data-testid="generate-copilot"
                   className="tap inline-flex items-center gap-2 rounded-xl border border-line bg-paper-deep px-4 font-semibold"
                   onClick={(event) => {
-                    if (!sessionRef.current.sourceText.trim() || isSourceTooLong(sessionRef.current.sourceText)) {
-                      event.preventDefault();
-                    }
+                    if (!sourceReady()) event.preventDefault();
                     void startHandoff("copilot");
                   }}
                 >
