@@ -180,13 +180,24 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - If the same draft was edited on two devices, the newer edit is kept.
 - Saving works offline. The next sync uploads it. If Microsoft asks you to sign in again, tap **Sign in again**.
 
+### Phase 5H: Draft to draw on paper
+
+- After the layout preview, tap **Draw on paper**. The draft is a light guide, not a finished poster.
+- Choose **A4** or **Letter**, and **Portrait** or **Landscape**. The millimetres match Icon Cheat-sheets.
+- Light dashed boxes show the numbered ideas, short phrases, icon suggestions, and the structure drawing hint. Leave the empty line for your own notes.
+- Tap **Light guides** to switch to **Faint guides**. Tap **Outline only** to hide the extra detail. Tap **Checklist** to add a tick box beside each idea.
+- Tap **Print**. On a computer, use the browser print dialog. On iPad Safari, tap **Print** or use Share, then Print. On Android, use the print or share-to-print choice. The printout is the draft page only.
+- Tap **Download PDF** or **Download PNG** to keep the draft.
+- Tap **Reference view** to prop the phone or tablet beside the paper. The text is large. Where the browser allows it, the screen stays awake. Tap **Close reference** when you finish.
+- Save to library, export of the finished layout, and OneDrive sync stay the same as Phase 5G.
+
 ## Unlock Azure Generate
 
 These steps work only after Phase 5C is merged, the site has updated, and you have finished **Azure and Vercel setup** below. Handoff does not need them.
 
 1. Open Sketchnote Library and tap **Generate**.
 2. If a banner says **A newer version is available — Reload**, tap **Reload**.
-3. Tap **About** and check that **Version** is **1.1.14** or newer. Tap **Close**.
+3. Tap **About** and check that **Version** is **1.1.15** or newer. Tap **Close**.
 4. On **Generate**, find **Generate with Azure**.
 5. If the page says Azure Generate is not set up yet, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
 6. Type your generator passphrase and tap **Unlock**.
@@ -328,7 +339,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.14** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.15** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -431,7 +442,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.11** | Copy prompt always shows the result under the buttons on a phone, and a copy error is shown instead of failing silently. |
 | **1.1.12** | Copy prompt writes the prompt once. Read the outline accepts Gemini’s phone formatting. If Azure cannot fetch a YouTube transcript, Generate shows the paste steps and still offers Gemini. |
 | **1.1.13** | The one-page layout can be edited: move and resize boxes, change words and icons, and undo. |
-| **1.1.14 (this release)** | A generated page can be saved to the library, exported, and synced with its editable draft. |
+| **1.1.14** | A generated page can be saved to the library, exported, and synced with its editable draft. |
+| **1.1.15 (this release)** | Generate can print a light paper draft on A4 or Letter, and show a large reference view beside the paper. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

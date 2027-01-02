@@ -32,6 +32,7 @@ import {
   type LayoutHistory,
 } from "@/lib/generate-layout-edit";
 import type { SnippedIcon } from "@/lib/types";
+import { PaperDraftView } from "./paper-draft-view";
 import { downloadBlob, iconDataUrls, layoutToPdfBlob, layoutToSvg, pngToThumbnail, svgToPngBlob } from "@/lib/generate-export";
 import { emitLibraryChange } from "@/lib/library-events";
 import { getStore, newId } from "@/lib/storage";
@@ -700,6 +701,7 @@ export function GenerateLayoutPreview({
           <button type="button" data-testid="generate-save-library" className="tap rounded-xl bg-accent px-4 font-semibold text-white" onClick={() => void saveToLibrary()}>
             Save to library
           </button>
+          <PaperDraftView draft={draft} drawingHint={outline.structure?.drawingHint ?? ""} icons={icons} />
         </div>
       </div>
     </section>
