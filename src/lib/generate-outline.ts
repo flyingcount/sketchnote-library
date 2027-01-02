@@ -86,7 +86,16 @@ function asTrimmed(value: unknown, max = 400): string {
 }
 
 function isFlow(value: unknown): value is OutlineFlow {
-  return typeof value === "string" && (OUTLINE_FLOWS as readonly string[]).includes(value);
+  return typeof value === "string" && (OUTLINE_FLOWS as readonly string[]).includes(value.toLowerCase());
+}
+
+/** Make Gemini and Copilot JSON easier to parse: smart quotes, trailing commas, and a leading BOM. */
+export function normalizeModelJson(text: string): string {
+  return text
+    .replace(/^\uFEFF/, "")
+    .replace(/[\u201C\u201D\u201E\u201F\u00AB\u00BB]/g, '"')
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/,\s*([}\]])/g, "$1");
 }
 
 /** Strip a Markdown code fence if the whole answer, or a fenced block inside it, is present. */
@@ -111,8 +120,13 @@ function ideaId(value: unknown, index: number): string {
 }
 
 function parseIdea(value: unknown, index: number): OutlineIdea | null {
+  if (typeof value === "string") {
+    const phrase = asTrimmed(value, 120);
+    if (!phrase) return null;
+    return { id: `idea-${index + 1}`, phrase, detail: "", iconHint: phrase, iconId: null };
+  }
   if (!isRecord(value)) return null;
-  const phrase = asTrimmed(value.phrase, 120);
+  const phrase = asTrimmed(value.phrase ?? value.text ?? value.idea ?? value.title, 120);
   if (!phrase) return null;
   return {
     id: ideaId(value.id, index),
@@ -156,7 +170,7 @@ export function validateOutline(value: unknown): GenerateOutline | null {
       if (link) links.push(link);
     }
   }
-  const flow: OutlineFlow = isFlow(value.flow) ? value.flow : "linear";
+  const flow: OutlineFlow = isFlow(value.flow) ? (value.flow.toLowerCase() as OutlineFlow) : "linear";
   return {
     title,
     sourceLabel: asTrimmed(value.sourceLabel, 160),
@@ -221,14 +235,17 @@ export function parseHandoffAnswer(raw: string, originalPrompt = ""): ParseOutli
   const unfenced = stripMarkdownFences(text);
   const jsonText = extractJsonObjectText(unfenced) ?? extractJsonObjectText(text);
   if (jsonText) {
-    try {
-      const parsed: unknown = JSON.parse(jsonText);
-      const outline = validateOutline(parsed);
-      if (outline) {
-        return { ok: true, outline, usedBulletFallback: false, notice: null };
+    const candidates = [jsonText, normalizeModelJson(jsonText)];
+    for (const candidate of candidates) {
+      try {
+        const parsed: unknown = JSON.parse(candidate);
+        const outline = validateOutline(parsed);
+        if (outline) {
+          return { ok: true, outline, usedBulletFallback: false, notice: null };
+        }
+      } catch {
+        // Try the normalised copy, then the bullet summary.
       }
-    } catch {
-      // Fall through to the bullet summary, then to a clear error.
     }
   }
   const bullets = parseBulletSummary(text);

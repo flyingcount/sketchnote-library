@@ -79,6 +79,29 @@ describe("parseHandoffAnswer", () => {
     }
   });
 
+  it("parses smart quotes and trailing commas from a Gemini-style answer", () => {
+    const raw = `Here you go:
+{
+  “title”: “Paper first”,
+  “ideas”: [
+    {“phrase”: “Draw on paper”},
+    {“phrase”: “Scan the page”},
+    {“phrase”: “Keep a library”},
+    {“phrase”: “Snip icons”},
+    {“phrase”: “Practise later”},
+  ],
+  “flow”: “Linear”,
+}`;
+    const result = parseHandoffAnswer(raw);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.outline.title).toBe("Paper first");
+      expect(result.outline.ideas).toHaveLength(5);
+      expect(result.outline.flow).toBe("linear");
+      expect(result.usedBulletFallback).toBe(false);
+    }
+  });
+
   it("turns a title and 5 bullets into a simple outline", () => {
     const raw = `Paper workflow
 - Draw on paper
