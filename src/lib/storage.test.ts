@@ -537,6 +537,7 @@ describe("notebooks and IndexedDB v2", () => {
       usedBulletFallback: false,
       lastHandoff: "gemini",
       copyFallback: false,
+      layoutDraft: null,
       updatedAt: "2027-01-02T08:00:00.000Z",
     });
     expect(saved.sourceText).toContain("drawing on paper");

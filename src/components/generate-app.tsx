@@ -334,6 +334,7 @@ export function GenerateApp() {
         ...sessionRef.current,
         pastedAnswer: answer,
         outline,
+        layoutDraft: null,
         parseError: null,
         tryAgainPrompt: null,
         parseNotice: result.notice,
@@ -602,6 +603,7 @@ export function GenerateApp() {
       await persist({
         ...sessionRef.current,
         outline,
+        layoutDraft: null,
         parseError: null,
         tryAgainPrompt: null,
         parseNotice: parsed.notice,
@@ -1165,6 +1167,8 @@ export function GenerateApp() {
                 key={`${outline.title}|${outline.ideas.map((idea) => idea.id).join(",")}|${outline.structure?.primary ?? ""}`}
                 outline={outline}
                 icons={icons}
+                savedDraft={session.layoutDraft}
+                onDraftChange={(layoutDraft) => updateField({ layoutDraft })}
               />
             )}
           </div>

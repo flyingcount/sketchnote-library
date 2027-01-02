@@ -165,6 +165,14 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - The preview fits 5 to 12 ideas, including a numbered list of up to 12. Zoom buttons and pinch work on phone, iPad, and PC.
 - Editing, export, save, and print stay out of this phase.
 
+## 5k. Phase 5F: Edit the layout
+
+- On the one-page preview, Paul can drag a box to move it, resize the selected box with a 44 px handle, and nudge a selected box with the arrow keys on a computer.
+- He can edit the title, phrase, and detail, add or remove ideas within 5 to 12, reorder ideas, swap or clear an icon from the Icon Palette, and add, label, or remove arrows.
+- **Undo** and **Redo** keep the last several edits. **Reset to generated** restores the generated page.
+- Switching template keeps words, icons, and arrows. If boxes were moved, Generate warns before rearranging them.
+- The in-progress Generate draft stores the layout edits, so an iPad reload keeps them. Leaving the page with unsaved edits asks for confirmation. Export, library save, and OneDrive sync stay in 5G.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)

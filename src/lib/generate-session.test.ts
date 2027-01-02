@@ -50,6 +50,7 @@ describe("generate session helpers", () => {
       tryAgainPrompt: "Try again",
       usedBulletFallback: true,
       lastHandoff: "gemini",
+      layoutDraft: null,
     });
     expect(cleared.sourceText).toBe("Keep this paste");
     expect(cleared.extractedText).toBe("Keep this PDF text");
