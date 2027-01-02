@@ -59,6 +59,9 @@ export function GenerateApp() {
   const [pdfEmpty, setPdfEmpty] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
   const tryAgainRef = useRef<HTMLTextAreaElement | null>(null);
+  const answerRef = useRef<HTMLTextAreaElement | null>(null);
+  const resultRef = useRef<HTMLElement | null>(null);
+  const [parseFeedback, setParseFeedback] = useState("");
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const pdfFileRef = useRef<File | null>(null);
   const sessionRef = useRef(session);
@@ -218,32 +221,55 @@ export function GenerateApp() {
     }
   };
 
+  const showParseResult = (message: string) => {
+    setStatus(message);
+    setParseFeedback(message);
+    window.setTimeout(() => {
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
   const parseAnswer = async () => {
-    const answer = sessionRef.current.pastedAnswer;
-    const prompt = sessionRef.current.prompt;
-    const result = parseHandoffAnswer(answer, prompt);
-    if (!result.ok) {
-      await persist({
-        ...sessionRef.current,
-        outline: null,
-        parseError: result.error,
-        tryAgainPrompt: result.tryAgainPrompt,
-        parseNotice: null,
-        usedBulletFallback: false,
-      });
-      setStatus(result.error);
+    const typed = answerRef.current?.value ?? "";
+    const answer = typed || sessionRef.current.pastedAnswer;
+    if (typed && typed !== sessionRef.current.pastedAnswer) {
+      sessionRef.current = { ...sessionRef.current, pastedAnswer: typed };
+      setSession(sessionRef.current);
+    }
+    if (!answer.trim()) {
+      showParseResult("Paste Gemini or Copilot’s answer first, then tap Read the outline.");
       return;
     }
-    const outline = applyIconMatches(result.outline, catalogue);
-    await persist({
-      ...sessionRef.current,
-      outline,
-      parseError: null,
-      tryAgainPrompt: null,
-      parseNotice: result.notice,
-      usedBulletFallback: result.usedBulletFallback,
-    });
-    setStatus(result.notice ?? "Outline ready.");
+    try {
+      const prompt = sessionRef.current.prompt;
+      const result = parseHandoffAnswer(answer, prompt);
+      if (!result.ok) {
+        await persist({
+          ...sessionRef.current,
+          pastedAnswer: answer,
+          outline: null,
+          parseError: result.error,
+          tryAgainPrompt: result.tryAgainPrompt,
+          parseNotice: null,
+          usedBulletFallback: false,
+        });
+        showParseResult(result.error);
+        return;
+      }
+      const outline = applyIconMatches(result.outline, catalogue);
+      await persist({
+        ...sessionRef.current,
+        pastedAnswer: answer,
+        outline,
+        parseError: null,
+        tryAgainPrompt: null,
+        parseNotice: result.notice,
+        usedBulletFallback: result.usedBulletFallback,
+      });
+      showParseResult(result.notice ?? "Outline ready.");
+    } catch {
+      showParseResult("Could not read that answer. Copy a fix-up prompt and ask Gemini or Copilot once more.");
+    }
   };
 
   const copyAgain = async (text: string, which: "prompt" | "try-again") => {
@@ -615,11 +641,18 @@ export function GenerateApp() {
               </label>
               <p className="mt-1 text-sm text-ink-soft">Copy Gemini or Copilot’s reply, come back here, and paste it.</p>
               <textarea
+                ref={answerRef}
                 id="generate-answer"
                 data-testid="generate-answer"
                 className="mt-3 min-h-40 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
                 value={session.pastedAnswer}
                 onChange={(event) => updateField({ pastedAnswer: event.target.value })}
+                onPaste={(event) => {
+                  const pasted = event.clipboardData?.getData("text");
+                  if (typeof pasted === "string") {
+                    window.setTimeout(() => updateField({ pastedAnswer: answerRef.current?.value ?? pasted }), 0);
+                  }
+                }}
                 placeholder="Paste the answer here"
               />
               <button
@@ -630,10 +663,20 @@ export function GenerateApp() {
               >
                 Read the outline
               </button>
+              {parseFeedback && (
+                <p role="status" data-testid="generate-parse-feedback" className="mt-3 text-sm font-medium text-ink">
+                  {parseFeedback}
+                </p>
+              )}
             </section>
 
             {session.parseError && (
-              <section className="rounded-2xl border border-red-200 bg-red-50 p-4" aria-label="Try again">
+              <section
+                ref={resultRef}
+                className="rounded-2xl border border-red-200 bg-red-50 p-4"
+                aria-label="Try again"
+                data-testid="generate-parse-error"
+              >
                 <p role="alert" className="text-red-800">
                   {session.parseError}
                 </p>
@@ -652,7 +695,7 @@ export function GenerateApp() {
                         className="tap rounded-xl bg-accent px-4 font-semibold text-white"
                         onClick={() => void copyAgain(session.tryAgainPrompt ?? "", "try-again")}
                       >
-                        Copy try-again prompt
+                        Copy a fix-up prompt
                       </button>
                       <button
                         type="button"
@@ -668,7 +711,12 @@ export function GenerateApp() {
             )}
 
             {outline && (
-              <section className="rounded-2xl border border-line bg-card p-4 shadow-sm" data-testid="generate-outline" aria-label="Outline">
+              <section
+                ref={resultRef}
+                className="rounded-2xl border border-line bg-card p-4 shadow-sm"
+                data-testid="generate-outline"
+                aria-label="Outline"
+              >
                 <h2 className="text-lg font-semibold">{outline.title}</h2>
                 {outline.sourceLabel && <p className="text-sm text-ink-soft">{outline.sourceLabel}</p>}
                 <p className="mt-1 text-sm text-ink-soft">Flow: {outline.flow}</p>

@@ -170,7 +170,7 @@ These steps work on iPad, Android, and Windows. You do not need Azure.
 1. Connect the iPad to Wi-Fi or mobile data.
 2. Open Sketchnote Library. If you usually use the Home Screen icon, open it from there.
 3. If a banner says **A newer version is available — Reload**, tap **Reload**.
-4. Tap **About** and check that **Version** is **1.1.2** or newer. Tap **Close**.
+4. Tap **About** and check that **Version** is **1.1.3** or newer. Tap **Close**.
 5. Tap **Generate** in the top bar.
 6. Tap the **Paste the text** box.
 7. Paste a short article or your notes. Keep it shorter than a very long chapter.
@@ -260,7 +260,8 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **Phase 4E** | Visual vocabulary practice at `/practice`: recall and sketch your own Palette icons, reveal the drawing, and repeat the tricky ones. |
 | **Phase 5A** | Generate an outline from pasted text with Gemini or Copilot. No Azure setup, key, or server. |
 | **Phase 5B** | The same handoff flow also accepts an article PDF and a YouTube video. |
-| **1.1.2 (this release)** | Copy the Generate prompt first, then open Gemini or Copilot, so the paste is the full prompt. |
+| **1.1.2** | Copy the Generate prompt first, then open Gemini or Copilot, so the paste is the full prompt. |
+| **1.1.3 (this release)** | Read the outline always shows the outline or a clear error, and scrolls it into view on a phone. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.
 

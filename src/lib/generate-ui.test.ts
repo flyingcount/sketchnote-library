@@ -40,6 +40,14 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("visibilitychange");
   });
 
+  it("always shows outline feedback next to Read the outline and scrolls it into view", () => {
+    const app = read("src/components/generate-app.tsx");
+    expect(app).toContain("generate-parse-feedback");
+    expect(app).toContain("scrollIntoView");
+    expect(app).toContain("Copy a fix-up prompt");
+    expect(app).toContain("answerRef.current?.value");
+  });
+
   it("copies during the tap before saving, and opens Gemini only after a confirmed copy", () => {
     const app = read("src/components/generate-app.tsx");
     const copyIndex = app.indexOf("await copyTextDuringTap(prompt)");
