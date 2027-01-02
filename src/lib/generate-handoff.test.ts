@@ -84,6 +84,32 @@ describe("copyTextDuringTap", () => {
     expect(area.value).toBe("manual prompt");
   });
 
+  it("still finishes when writeText never settles, if the tap copy already worked", async () => {
+    const { doc } = fakeDoc(true);
+    const copied = await copyTextDuringTap(
+      "android prompt",
+      {
+        writeText: () => new Promise(() => undefined),
+      },
+      doc,
+    );
+    expect(copied).toBe(true);
+  });
+
+  it("does not hang when writeText never settles and the tap copy fails", async () => {
+    const { doc } = fakeDoc(false);
+    const started = Date.now();
+    const copied = await copyTextDuringTap(
+      "android prompt",
+      {
+        writeText: () => new Promise(() => undefined),
+      },
+      doc,
+    );
+    expect(copied).toBe(false);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it("returns false when both copy paths fail", async () => {
     const { doc } = fakeDoc(false);
     const copied = await copyTextForHandoff(

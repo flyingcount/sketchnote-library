@@ -91,6 +91,9 @@ export function GenerateApp() {
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
   const tryAgainRef = useRef<HTMLTextAreaElement | null>(null);
   const answerRef = useRef<HTMLTextAreaElement | null>(null);
+  const sourceRef = useRef<HTMLTextAreaElement | null>(null);
+  const youtubeRef = useRef<HTMLInputElement | null>(null);
+  const transcriptRef = useRef<HTMLTextAreaElement | null>(null);
   const resultRef = useRef<HTMLElement | null>(null);
   const [parseFeedback, setParseFeedback] = useState("");
   const [azureConfigured, setAzureConfigured] = useState(false);
@@ -232,7 +235,22 @@ export function GenerateApp() {
     return buildPasteHandoffPrompt({ sourceText: source, catalogue });
   };
 
+  const syncVisibleSource = () => {
+    const current = sessionRef.current;
+    if (current.sourceKind === "paste" && sourceRef.current && sourceRef.current.value !== current.sourceText) {
+      updateField({ sourceText: sourceRef.current.value, sourceKind: "paste" });
+    }
+    if (current.sourceKind === "youtube") {
+      const youtubeUrl = youtubeRef.current?.value ?? current.youtubeUrl;
+      const transcriptText = transcriptRef.current?.value ?? current.transcriptText;
+      if (youtubeUrl !== current.youtubeUrl || transcriptText !== current.transcriptText) {
+        updateField({ youtubeUrl, transcriptText, sourceKind: "youtube" });
+      }
+    }
+  };
+
   const copyPromptFor = async (target: HandoffTarget) => {
+    syncVisibleSource();
     const prompt = buildPrompt(target);
     if (!prompt) {
       setCopiedTarget(null);
@@ -650,11 +668,13 @@ export function GenerateApp() {
                   </label>
                   <p className="mt-1 text-sm text-ink-soft">A short article, notes, or a transcript. Keep it under 40,000 characters.</p>
                   <textarea
+                    ref={sourceRef}
                     id="generate-source"
                     data-testid="generate-source"
                     className="mt-3 min-h-40 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
                     value={source}
                     onChange={(event) => updateField({ sourceText: event.target.value, sourceKind: "paste" })}
+                    onInput={(event) => updateField({ sourceText: event.currentTarget.value, sourceKind: "paste" })}
                     placeholder="Paste the article or notes here"
                   />
                 </>
@@ -723,6 +743,7 @@ export function GenerateApp() {
                     transcript.
                   </p>
                   <input
+                    ref={youtubeRef}
                     id="generate-youtube"
                     data-testid="generate-youtube"
                     type="url"
@@ -730,6 +751,7 @@ export function GenerateApp() {
                     className="mt-3 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
                     value={session.youtubeUrl}
                     onChange={(event) => updateField({ youtubeUrl: event.target.value, sourceKind: "youtube" })}
+                    onInput={(event) => updateField({ youtubeUrl: event.currentTarget.value, sourceKind: "youtube" })}
                     placeholder="https://www.youtube.com/watch?v=…"
                   />
                   <label htmlFor="generate-transcript" className="mt-4 block font-semibold">
@@ -745,11 +767,13 @@ export function GenerateApp() {
                     words.
                   </p>
                   <textarea
+                    ref={transcriptRef}
                     id="generate-transcript"
                     data-testid="generate-transcript"
                     className="mt-3 min-h-32 w-full rounded-xl border border-line bg-paper px-3 py-2 text-base"
                     value={session.transcriptText}
                     onChange={(event) => updateField({ transcriptText: event.target.value, sourceKind: "youtube" })}
+                    onInput={(event) => updateField({ transcriptText: event.currentTarget.value, sourceKind: "youtube" })}
                     placeholder="Paste the transcript here if needed"
                   />
                 </div>
