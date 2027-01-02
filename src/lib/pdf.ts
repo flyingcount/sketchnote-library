@@ -2,9 +2,10 @@
  * Browser-side helpers for reading PDFs and page images with pdf.js, and for making
  * first-page thumbnails. Only import this from client components.
  */
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { readBlobArrayBuffer } from "./blob-bytes";
 import { runningBuildInfo } from "./build-info";
+import { canvasMaxAreaInBytes, cappedOutputScale, capCanvasSize, releaseCanvas } from "./pdf-canvas";
 import { installPdfPolyfills } from "./pdf-polyfills.mjs";
 
 export const PDFJS_BASE = "/pdfjs/";
@@ -42,6 +43,8 @@ export async function openPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {
     standardFontDataUrl: PDFJS_BASE + "standard_fonts/",
     wasmUrl: PDFJS_BASE + "wasm/",
     iccUrl: PDFJS_BASE + "iccs/",
+    // Stop pdf.js from guessing iOS canvas limits by allocating huge test canvases.
+    canvasMaxAreaInBytes: canvasMaxAreaInBytes(),
   });
   return task.promise;
 }
@@ -64,11 +67,6 @@ function canvasToBlob(canvas: HTMLCanvasElement, type = "image/jpeg", quality = 
   });
 }
 
-function releaseCanvas(canvas: HTMLCanvasElement) {
-  canvas.width = 0;
-  canvas.height = 0;
-}
-
 /** Render one PDF page onto a canvas at the given CSS scale, sharp on high-DPI screens. */
 export async function renderPdfPage(
   doc: PDFDocumentProxy,
@@ -78,7 +76,7 @@ export async function renderPdfPage(
 ): Promise<{ cancel: () => void; done: Promise<void> }> {
   const page = await doc.getPage(pageNumber);
   const viewport = page.getViewport({ scale });
-  const outputScale = Math.min(window.devicePixelRatio || 1, 3);
+  const outputScale = cappedOutputScale(viewport.width, viewport.height, window.devicePixelRatio || 1);
   canvas.width = Math.max(1, Math.floor(viewport.width * outputScale));
   canvas.height = Math.max(1, Math.floor(viewport.height * outputScale));
   canvas.style.width = `${Math.floor(viewport.width)}px`;
@@ -95,8 +93,18 @@ export async function renderPdfPage(
   });
   return {
     cancel: () => task.cancel(),
-    done: task.promise.then(() => undefined),
+    done: task.promise.then(() => {
+      cleanupPdfPage(page);
+    }),
   };
+}
+
+export function cleanupPdfPage(page: PDFPageProxy | null | undefined): void {
+  try {
+    page?.cleanup();
+  } catch {
+    // Cleanup is best-effort; a cancelled render may already have released the page.
+  }
 }
 
 export async function pdfPageSize(doc: PDFDocumentProxy, pageNumber: number): Promise<PageSize> {
@@ -120,9 +128,10 @@ export async function prepareUpload(file: Blob, mimeType: string): Promise<Prepa
       const pageCount = doc.numPages;
       const size = await pdfPageSize(doc, 1);
       const scale = THUMBNAIL_WIDTH / size.width;
-      const canvas = makeCanvas(size.width * scale, size.height * scale);
+      const capped = capCanvasSize(size.width * scale, size.height * scale);
+      const canvas = makeCanvas(capped.width, capped.height);
       try {
-        const render = await renderPdfPage(doc, 1, canvas, scale);
+        const render = await renderPdfPage(doc, 1, canvas, scale * capped.scale);
         await render.done;
         const thumbnail = await canvasToBlob(canvas);
         return { thumbnail, pageCount };

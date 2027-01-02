@@ -7,7 +7,8 @@
 import type { Worker } from "tesseract.js";
 import { cleanOcrText, preprocessImageForOcr } from "./ocr";
 import { readBlobArrayBuffer } from "./blob-bytes";
-import { openPdf } from "./pdf";
+import { cleanupPdfPage, openPdf } from "./pdf";
+import { capCanvasSize } from "./pdf-canvas";
 
 export const OCR_BASE = "/ocr/";
 const MAX_OCR_PAGES = 20;
@@ -74,8 +75,9 @@ async function imageBlobToOcrCanvas(blob: Blob): Promise<HTMLCanvasElement> {
     else if (longest < MIN_OCR_WIDTH) scale = Math.min(2, MIN_OCR_WIDTH / longest);
 
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const capped = capCanvasSize(img.naturalWidth * scale, img.naturalHeight * scale);
+    canvas.width = capped.width;
+    canvas.height = capped.height;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("Canvas 2D context is not available.");
     ctx.fillStyle = "#ffffff";
@@ -116,14 +118,16 @@ export async function runOcrOnBlob(
         const baseViewport = page.getViewport({ scale: 1 });
         const scale = Math.min(2.5, Math.max(1, TARGET_OCR_WIDTH / Math.max(baseViewport.width, 1)));
         const viewport = page.getViewport({ scale });
+        const capped = capCanvasSize(viewport.width, viewport.height);
+        const renderViewport = capped.scale < 1 ? page.getViewport({ scale: scale * capped.scale }) : viewport;
         const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.floor(viewport.width));
-        canvas.height = Math.max(1, Math.floor(viewport.height));
+        canvas.width = Math.max(1, Math.floor(renderViewport.width));
+        canvas.height = Math.max(1, Math.floor(renderViewport.height));
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (ctx) {
           ctx.fillStyle = "#ffffff";
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+          await page.render({ canvas, canvasContext: ctx, viewport: renderViewport }).promise;
           preprocessCanvas(canvas);
           const { data } = await worker.recognize(canvas);
           const cleaned = cleanOcrText(data.text ?? "");
@@ -131,6 +135,7 @@ export async function runOcrOnBlob(
         }
         canvas.width = 0;
         canvas.height = 0;
+        cleanupPdfPage(page);
       }
 
       return pageTexts.join("\n\n");

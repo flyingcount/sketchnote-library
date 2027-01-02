@@ -11,7 +11,7 @@
  * - ignores non-GET requests and anything cross-origin, and never caches /api/ requests.
  */
 
-const VERSION = "v6";
+const VERSION = "v7";
 const STATIC_CACHE = "skl-static-" + VERSION;
 const PAGE_CACHE = "skl-pages-" + VERSION;
 const OFFLINE_PAGE = "/offline.html";

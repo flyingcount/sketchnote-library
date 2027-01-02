@@ -32,7 +32,11 @@ for (const dir of ["wasm", "cmaps", "standard_fonts", "iccs"]) {
 await writeFile(path.join(out, "VERSION"), version + "\n");
 
 const polyfill = await readFile(path.join(out, "pdf-polyfills.mjs"), "utf8");
-if (!polyfill.includes("PromiseCtor.withResolvers") || !polyfill.includes("Symbol.asyncIterator")) {
+if (
+  !polyfill.includes("PromiseCtor.withResolvers") ||
+  !polyfill.includes("Symbol.asyncIterator") ||
+  !polyfill.includes("transferToFixedLength")
+) {
   throw new Error("pdf.js Safari 16 polyfills are missing from src/lib/pdf-polyfills.mjs");
 }
 const workerEntry = await readFile(path.join(out, "pdf.worker.min.mjs"), "utf8");

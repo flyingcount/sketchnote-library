@@ -45,7 +45,34 @@ export function describePdfOpenError(err: unknown): string {
   if (message.includes("password")) {
     return "the PDF is locked with a password";
   }
+  if (
+    message.includes("canvas") ||
+    message.includes("memory") ||
+    message.includes("allocation") ||
+    message.includes("out of memory")
+  ) {
+    return "this device ran out of drawing memory for the page";
+  }
   return "the PDF reader could not open this file";
+}
+
+/** Plain-language reason a PDF page could not be drawn. */
+export function describePdfRenderError(err: unknown): string {
+  const message = sanitizePdfErrorMessage(err).toLowerCase();
+  if (message.includes("rendering cancelled") || message.includes("canceled") || message.includes("cancelled")) {
+    return "drawing this page was interrupted";
+  }
+  if (
+    message.includes("transfertofixedlength") ||
+    message.includes("withresolvers") ||
+    message.includes("is not a function")
+  ) {
+    return "this iPad's Safari could not run the PDF reader";
+  }
+  if (message.includes("canvas") || message.includes("memory") || message.includes("allocation")) {
+    return "this device ran out of drawing memory for the page";
+  }
+  return "this page could not be drawn";
 }
 
 export function skippedPdfMessage(fileName: string, err: unknown): string {

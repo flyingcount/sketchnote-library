@@ -25,7 +25,9 @@ import { OneDriveHeaderControls } from "./onedrive-header-controls";
 import { MetadataFields, patchFromValues, valuesFrom, type MetadataValues } from "./metadata-form";
 import { emitLibraryChange, onLibrarySyncComplete } from "@/lib/library-events";
 import { readBlobArrayBuffer } from "@/lib/blob-bytes";
+import { describePdfRenderError, logPdfOpenError } from "@/lib/pdf-errors";
 import { openPdf, pdfPageSize, renderPdfPage } from "@/lib/pdf";
+import { releaseCanvas } from "@/lib/pdf-canvas";
 import { getStore } from "@/lib/storage";
 import { metadataDiffers, STALE_EDIT_MESSAGE } from "@/lib/sync-conflict";
 import { normalizeTags, tagCounts } from "@/lib/library";
@@ -88,7 +90,10 @@ export function ViewerApp() {
   const [source, setSource] = useState<PageSource | null>(null);
   const [fileBlob, setFileBlob] = useState<Blob | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState({ width: 1, height: 1 });
+  const [pageSize, setPageSize] = useState<{ page: number; width: number; height: number } | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [renderNonce, setRenderNonce] = useState(0);
+  const [pageBusy, setPageBusy] = useState(false);
   const [zoomMode, setZoomMode] = useState<ZoomMode>("fit-page");
   const [customZoom, setCustomZoom] = useState(1);
   const [container, setContainer] = useState({ width: 0, height: 0 });
@@ -188,7 +193,7 @@ export function ViewerApp() {
           const size = await loadImageSize(objectUrl);
           if (!active) return;
           setSource({ kind: "image", pageCount: 1, imageUrl: objectUrl, imageSize: size });
-          setPageSize(size);
+          setPageSize({ page: 1, width: size.width, height: size.height });
         }
         if (requestedPage && !appliedRequestedPage.current) {
           appliedRequestedPage.current = true;
@@ -292,32 +297,47 @@ export function ViewerApp() {
     return () => observer.disconnect();
   }, [status]);
 
-  // Page size for the current page.
+  // Page size for the current page. Do not render until this is known: a 1×1
+  // placeholder makes Fit page jump to 600% and iPadOS 16 then blanks the canvas.
   useEffect(() => {
     if (!source) return;
     let active = true;
     if (source.kind === "pdf" && source.doc) {
-      pdfPageSize(source.doc, page).then((size) => active && setPageSize(size)).catch(() => undefined);
+      pdfPageSize(source.doc, page)
+        .then((size) => {
+          if (!active) return;
+          setPageSize({ page, width: size.width, height: size.height });
+          setPageError(null);
+        })
+        .catch((err) => {
+          if (!active) return;
+          logPdfOpenError("Could not read PDF page size", err);
+          setPageError(describePdfRenderError(err));
+        });
     }
     return () => {
       active = false;
     };
-  }, [source, page]);
+  }, [source, page, renderNonce]);
+
+  const currentPageSize = pageSize && pageSize.page === page ? pageSize : null;
 
   const scale =
     zoomMode === "custom"
       ? customZoom
-      : container.width > 0
-        ? fitScale(zoomMode, pageSize, container)
+      : currentPageSize && container.width > 0
+        ? fitScale(zoomMode, currentPageSize, container)
         : 1;
 
   // Render the PDF page.
   useEffect(() => {
-    if (!source || source.kind !== "pdf" || !source.doc || container.width === 0) return;
+    if (!source || source.kind !== "pdf" || !source.doc || !currentPageSize || container.width === 0) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     let cancelled = false;
     let cancelRender: (() => void) | null = null;
+    setPageBusy(true);
+    setPageError(null);
     renderPdfPage(source.doc, page, canvas, scale)
       .then((render) => {
         if (cancelled) {
@@ -327,12 +347,23 @@ export function ViewerApp() {
         cancelRender = render.cancel;
         return render.done;
       })
-      .catch(() => undefined);
+      .then(() => {
+        if (!cancelled) setPageBusy(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : String(err);
+        if (/rendering cancelled|canceled|cancelled/i.test(message)) return;
+        logPdfOpenError("Could not draw PDF page", err);
+        setPageBusy(false);
+        setPageError(describePdfRenderError(err));
+      });
     return () => {
       cancelled = true;
       cancelRender?.();
+      releaseCanvas(canvas);
     };
-  }, [source, page, scale, container.width]);
+  }, [source, page, scale, container.width, currentPageSize, renderNonce]);
 
   const pageCount = source?.pageCount ?? note?.pageCount ?? 1;
 
@@ -691,8 +722,8 @@ export function ViewerApp() {
     );
   }
 
-  const displayWidth = Math.max(1, Math.floor(pageSize.width * scale));
-  const displayHeight = Math.max(1, Math.floor(pageSize.height * scale));
+  const displayWidth = Math.max(1, Math.floor((currentPageSize?.width ?? 1) * scale));
+  const displayHeight = Math.max(1, Math.floor((currentPageSize?.height ?? 1) * scale));
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -776,13 +807,40 @@ export function ViewerApp() {
                   data-testid="page-surface"
                 >
                 {source?.kind === "pdf" ? (
-                  <canvas
-                    ref={canvasRef}
-                    className={`block bg-white shadow-lg ${boost ? "paper-boost" : ""}`}
-                    style={{ width: displayWidth, height: displayHeight }}
-                    aria-label={`${note?.title ?? "Sketchnote"}, page ${page} of ${pageCount}`}
-                    data-testid="pdf-canvas"
-                  />
+                  <>
+                    <canvas
+                      ref={canvasRef}
+                      className={`block bg-white shadow-lg ${boost ? "paper-boost" : ""}`}
+                      style={{ width: displayWidth, height: displayHeight }}
+                      aria-label={`${note?.title ?? "Sketchnote"}, page ${page} of ${pageCount}`}
+                      data-testid="pdf-canvas"
+                    />
+                    {pageBusy && !pageError ? (
+                      <p
+                        className="pointer-events-none absolute inset-x-0 top-3 text-center text-sm text-ink-soft"
+                        data-testid="page-drawing"
+                      >
+                        Drawing page…
+                      </p>
+                    ) : null}
+                    {pageError ? (
+                      <div
+                        className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/95 p-6 text-center"
+                        data-testid="page-error"
+                      >
+                        <p className="text-base font-semibold text-ink">This page could not be drawn</p>
+                        <p className="max-w-sm text-sm text-ink-soft">{pageError}.</p>
+                        <button
+                          type="button"
+                          className="tap rounded-xl bg-accent px-5 font-semibold text-white"
+                          onClick={() => setRenderNonce((n) => n + 1)}
+                          data-testid="page-retry"
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    ) : null}
+                  </>
                 ) : source?.imageUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
