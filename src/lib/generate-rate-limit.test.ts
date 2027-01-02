@@ -5,6 +5,8 @@ import {
   resetGenerateRateLimitForTests,
   takeOutlineSlot,
   takeUnlockAttempt,
+  takeYoutubeAttempt,
+  YOUTUBE_SHORT_LIMIT,
 } from "./generate-rate-limit";
 
 afterEach(() => {
@@ -37,5 +39,14 @@ describe("Generate rate limits", () => {
     }
     expect(takeUnlockAttempt("3.3.3.3", now + 20)).toBe(false);
     expect(takeUnlockAttempt("4.4.4.4", now + 20)).toBe(true);
+  });
+
+  it("limits YouTube transcript lookups per IP", () => {
+    const now = 12_000_000;
+    for (let i = 0; i < YOUTUBE_SHORT_LIMIT; i++) {
+      expect(takeYoutubeAttempt("5.5.5.5", now + i)).toBe(true);
+    }
+    expect(takeYoutubeAttempt("5.5.5.5", now + 20)).toBe(false);
+    expect(takeYoutubeAttempt("6.6.6.6", now + 20)).toBe(true);
   });
 });

@@ -296,6 +296,16 @@ describe("Generate Azure handlers", () => {
       }),
       { env, youtubeFetch: async () => new Response("no captions", { status: 200 }) },
     );
+    const tooLong = await handleGenerateYoutubeTranscript(
+      request("/api/generate/youtube-transcript", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ url: `https://www.youtube.com/watch?v=${"a".repeat(500)}` }),
+      }),
+      { env, youtubeFetch },
+    );
+    expect(tooLong.status).toBe(400);
+
     expect(missing.status).toBe(422);
     expect(await missing.json()).toEqual({
       error:

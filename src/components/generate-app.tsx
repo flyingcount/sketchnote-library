@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { ClipboardCopy, Sparkles } from "lucide-react";
 import { AppHeader } from "./app-header";
 import { useOnline } from "./offline-indicator";
@@ -710,6 +711,11 @@ export function GenerateApp() {
             <p className="text-sm text-ink-soft">
               Turn pasted text, an article PDF, or a YouTube video into a sketchnote outline with Gemini or Copilot. Azure
               Generate is optional.
+            </p>
+            <p className="mt-2">
+              <Link href="/generate/help" data-testid="generate-help-link" className="tap inline-flex items-center font-semibold text-accent underline">
+                How Generate works
+              </Link>
             </p>
           </div>
         </div>

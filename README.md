@@ -191,6 +191,80 @@ The SVG is a drawing made of shapes, not a photo. That is why PowerPoint can rec
 - Tap **Reference view** to prop the phone or tablet beside the paper. The text is large. Where the browser allows it, the screen stays awake. Tap **Close reference** when you finish.
 - Save to library, export of the finished layout, and OneDrive sync stay the same as Phase 5G.
 
+## How Generate works
+
+This is the tap-by-tap guide. On Generate, tap **How Generate works** to read the same steps in the app. Gemini and Copilot need no Azure setup. Azure Generate is optional.
+
+### Gemini or Copilot, pasted text
+
+1. Open Sketchnote Library. If a banner says a newer version is available, tap **Reload**.
+2. Tap **About** and check that **Version** is **1.1.17** or newer. Tap **Close**.
+3. Tap **Generate**.
+4. Tap **Paste text**.
+5. Paste a short article or your notes.
+6. Tap **Copy prompt for Gemini** or **Copy prompt for Copilot**.
+7. Wait until the button says **Copied ✓**. If it does not, tap **Select all** and copy the prompt yourself.
+8. Tap **Open Gemini** or **Open Copilot**. Sign in with your own account if asked.
+9. Paste the prompt and send it. The paste should be the long prompt.
+10. Copy the answer.
+11. Come back to Sketchnote Library, paste the answer into **Paste the answer**, and tap **Read the outline**.
+12. If you pasted the prompt by mistake, Generate says so. Copy the reply instead, then tap **Read the outline** again.
+
+The source text and your Palette labels go to Google or Microsoft under your own signed-in account. Sketchnote Library does not receive that password, and this path does not use Azure.
+
+### Gemini or Copilot, article PDF
+
+1. Tap **Generate**, then **Article PDF**.
+2. Choose a PDF. The PDF stays on this device.
+3. Wait until the text is read. If the PDF is only a picture, tap **Try local text reading**, or tap **Paste the article**.
+4. Copy the prompt, open Gemini or Copilot, paste the answer back, and tap **Read the outline**.
+
+### Gemini or Copilot, YouTube
+
+1. Tap **Generate**, then **YouTube**.
+2. Paste the video link.
+3. For Gemini, tap **Copy prompt for Gemini**, then **Open Gemini**, and paste the long prompt.
+4. For Copilot, tap **Copy prompt for Copilot**. If Copilot cannot read the video, open the video, copy the transcript, paste it into **Paste the transcript**, copy the prompt again, then open Copilot.
+5. Paste the answer back and tap **Read the outline**.
+
+### Azure Generate
+
+Azure Generate needs the setup later on this page. The key stays in Vercel. You type only the passphrase in Sketchnote Library.
+
+1. Tap **Generate**.
+2. Tap **Generate with Azure**.
+3. If the page says Azure is not set up, Gemini and Copilot still work. Finish the setup, redeploy, then come back.
+4. Type your generator passphrase and tap **Unlock**.
+5. Tap **Paste text** and paste a short article, or tap **Article PDF** and choose a PDF, or tap **YouTube** and paste a link.
+6. Tap **Generate outline**.
+7. If YouTube does not give the transcript, open the video, tap the description, tap **Show transcript**, copy the words, paste them into **Paste the transcript**, and tap **Generate outline** again. You can also use Gemini with the link.
+8. If the source is long, wait while the page says **Reading part 2 of 5**.
+9. Read the title, key ideas, suggested structure, and drawing hint.
+10. Tap **Lock** if this browser should ask for the passphrase again.
+
+Azure receives the source text and Palette labels. A PDF file itself stays on this device. Azure OpenAI does not use those prompts to train the public OpenAI models.
+
+### Layout, editing, save, and paper
+
+1. After the outline, look at the one-page preview.
+2. Tap **Radial**, **Linear flow**, or **Grid** to try another layout. This does not call Gemini, Copilot, or Azure again.
+3. Drag a box to move it. Tap a box to edit the words or swap the icon. Use **Undo** if you change your mind.
+4. Tap **Download PNG**, **Download SVG**, or **Download PDF** to keep a copy of the finished preview.
+5. Tap **Save to library**. Open **Library** to see the page. Tap **Edit layout** to open the draft again.
+6. If OneDrive is connected, tap **Sync now**. The saved page and the editable draft appear on the other device after it syncs.
+7. Tap **Draw on paper**. Choose **A4** or **Letter**, and **Portrait** or **Landscape**.
+8. Tap **Print**, or tap **Download PDF**. Draw the real sketchnote on paper, then scan it as usual.
+9. Tap **Reference view** to prop the phone or tablet beside the paper. Tap **Close reference** when you finish.
+
+### If something goes wrong
+
+- **Sign in again.** OneDrive sign-in lasts about a day. Tap **Sign in again**. You do not need to disconnect first.
+- **Failed to fetch.** The phone lost the connection, or the site could not be reached. Check Wi-Fi or mobile data, then try again. The library still opens offline. Gemini, Copilot, and Azure Generate need the internet.
+- **Prompt pasted instead of the answer.** Generate says the paste is the prompt. Copy the reply from Gemini or Copilot, paste that, and tap **Read the outline**.
+- **No transcript.** YouTube often blocks this site. Paste the transcript yourself, or use Gemini with the link.
+- **Blocked or resting.** If Generate says it is resting, wait a few minutes. If a key may have leaked, rotate it with the steps below.
+- **Wrong passphrase.** Type the generator passphrase from your notes, not the Azure key.
+
 ## Unlock Azure Generate
 
 These steps work only after Phase 5C is merged, the site has updated, and you have finished **Azure and Vercel setup** below. Handoff does not need them.
@@ -308,6 +382,37 @@ If the page still says setup is not finished, a variable name may not match, or 
 9. Click **Create**.
 
 Azure OpenAI does not use customer prompts to train the public OpenAI models. See [Microsoft’s data privacy note](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/openai/data-privacy).
+
+Handoff with Gemini or Copilot costs nothing extra beyond the account you already have. Azure Generate is paid per use on your Azure bill. The monthly budget email warns you. It does not stop spending by itself.
+
+### If gpt-4.1-mini retires
+
+Azure lists **gpt-4.1-mini** for retirement on **14 April 2027**. The app calls the deployment name `sketchnote-mini`, not the catalogue model name. You can switch the model and keep the same deployment name.
+
+1. Open [https://ai.azure.com](https://ai.azure.com) and sign in.
+2. Open the **sketchnote-openai** resource.
+3. Open **Deployments**.
+4. Open **sketchnote-mini**.
+5. If the portal lets you change the model on that deployment, choose a current small model such as **gpt-4o-mini**, or the replacement Microsoft names for gpt-4.1-mini.
+6. If the portal will not change the model, delete the deployment named `sketchnote-mini`, then deploy the new model with the deployment name `sketchnote-mini` again.
+7. Wait until the status is **Succeeded**.
+8. You do not need to change Vercel if the deployment name is still `sketchnote-mini`.
+9. Open Sketchnote Library, unlock Azure Generate, and outline a short paste.
+
+### Change the passphrase
+
+1. Open Vercel → **sketchnote-library** → **Settings** → **Environment Variables**.
+2. Edit `SKETCHNOTE_GENERATOR_PASSPHRASE` and save the new passphrase.
+3. Redeploy Production and wait until it is **Ready**.
+4. On each device, tap **Lock**, then unlock with the new passphrase.
+
+### Rotate the Azure key
+
+1. Azure → **sketchnote-openai** → **Keys and Endpoint**.
+2. Copy **Key 2**.
+3. Vercel → replace `SKETCHNOTE_AZURE_OPENAI_API_KEY` with Key 2 → Save → Redeploy.
+4. After the site works, click **Regenerate Key 1** in Azure so the old key stops working.
+5. Gemini and Copilot keep working during this.
 
 ## Summarise an article PDF
 
@@ -444,6 +549,7 @@ On a phone or iPad, turn the device to portrait or landscape; the Reveal, Got it
 | **1.1.13** | The one-page layout can be edited: move and resize boxes, change words and icons, and undo. |
 | **1.1.14** | A generated page can be saved to the library, exported, and synced with its editable draft. |
 | **1.1.15** | Generate can print a light paper draft on A4 or Letter, and show a large reference view beside the paper. |
+| **1.1.16** | Generate has a tap-by-tap guide in the app and README, and the Azure YouTube lookup is capped. |
 | **1.1.17 (this release)** | Generate with Azure reads a loaded PDF on the phone, including files with no .pdf name, and shows progress or the error under the Azure button. |
 
 See [docs/v1-spec.md](docs/v1-spec.md) for the full specification.

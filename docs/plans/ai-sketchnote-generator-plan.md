@@ -1,6 +1,6 @@
 # AI sketchnote generator — implementation plan
 
-Status: **plan only**. This document does not add feature code.  
+Status: **phases 5A–5H are merged**. Phase **5I** (docs and hardening) is the remaining phase. This plan itself does not add feature code.  
 Audience: Paul Chan (owner, non-developer) and coding agents who will implement **one phase per pull request** after Paul asks for that phase.  
 Paul merges. Agents never merge.
 

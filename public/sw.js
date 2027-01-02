@@ -59,6 +59,7 @@ self.addEventListener("install", (event) => {
           precachePage(cache, "/cheatsheet"),
           precachePage(cache, "/practice"),
           precachePage(cache, "/generate"),
+          precachePage(cache, "/generate/help"),
         ]),
       )
       .then(() => self.skipWaiting()),
@@ -164,6 +165,9 @@ async function pageNetworkFirst(request, url) {
     if (!cached && url.pathname === "/generate") {
       // Generate is one page; the in-progress draft is read from IndexedDB on the device.
       cached = (await cache.match("/generate")) || (await (await caches.open(STATIC_CACHE)).match("/generate"));
+    }
+    if (!cached && url.pathname === "/generate/help") {
+      cached = (await cache.match("/generate/help")) || (await (await caches.open(STATIC_CACHE)).match("/generate/help"));
     }
     if (!cached && url.pathname === "/palette") {
       // The Icon Palette is one page; icons are read from IndexedDB on the device.

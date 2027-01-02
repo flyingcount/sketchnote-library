@@ -62,6 +62,8 @@ describe("service worker", () => {
     expect(sw).toContain('precachePage(cache, "/cheatsheet")');
     expect(sw).toContain('precachePage(cache, "/practice")');
     expect(sw).toContain('precachePage(cache, "/generate")');
+    expect(sw).toContain('precachePage(cache, "/generate/help")');
+    expect(sw).toContain('url.pathname === "/generate/help"');
     expect(sw).toContain('url.pathname === "/palette"');
     expect(sw).toContain('url.pathname === "/cheatsheet"');
     expect(sw).toContain('url.pathname === "/practice"');
