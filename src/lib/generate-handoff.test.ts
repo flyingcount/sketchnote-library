@@ -1,65 +1,104 @@
 import { describe, expect, it } from "vitest";
-import { CLIPBOARD_BLOCKED_MESSAGE, copyTextForHandoff, newTabBlockedMessage } from "./generate-handoff";
+import {
+  CLIPBOARD_BLOCKED_MESSAGE,
+  COPIED_LABEL,
+  copyTextDuringTap,
+  copyTextForHandoff,
+  copyTextSync,
+  newTabBlockedMessage,
+  pasteInstruction,
+} from "./generate-handoff";
+import { buildYoutubeHandoffPrompt } from "./generate-prompt";
 
-describe("copyTextForHandoff", () => {
-  it("uses the Clipboard API when it works", async () => {
-    const written: string[] = [];
-    const ok = await copyTextForHandoff("prompt text", {
-      writeText: async (text) => {
-        written.push(text);
+function fakeDoc(execOk: boolean) {
+  const area = {
+    value: "",
+    style: { position: "", left: "", top: "", width: "", height: "", opacity: "", fontSize: "" },
+    setAttribute() {},
+    focus() {},
+    select() {},
+    setSelectionRange() {},
+  };
+  return {
+    area,
+    doc: {
+      body: {
+        appendChild() {},
+        removeChild() {},
       },
-    });
-    expect(ok).toBe(true);
-    expect(written).toEqual(["prompt text"]);
+      createElement: () => area,
+      execCommand: (command: string) => command === "copy" && execOk,
+    },
+  };
+}
+
+describe("YouTube prompt contents", () => {
+  it("is a full outline prompt, not only the video link", () => {
+    const url = "https://www.youtube.com/watch?v=dQw4w9wgGcQ";
+    const prompt = buildYoutubeHandoffPrompt({ target: "gemini", youtubeUrl: url, catalogue: [] });
+    expect(prompt).toContain(url);
+    expect(prompt).toContain("Return only one JSON object");
+    expect(prompt).toContain("Use the YouTube video");
+    expect(prompt.trim()).not.toBe(url);
+    expect(prompt.length).toBeGreaterThan(url.length + 80);
+  });
+});
+
+describe("copyTextSync", () => {
+  it("copies immediately with execCommand", () => {
+    const { area, doc } = fakeDoc(true);
+    expect(copyTextSync("full prompt text", doc)).toBe(true);
+    expect(area.value).toBe("full prompt text");
+  });
+});
+
+describe("copyTextDuringTap", () => {
+  it("starts writeText before waiting, and succeeds when the promise resolves", async () => {
+    const calls: string[] = [];
+    const { doc } = fakeDoc(false);
+    const copied = await copyTextDuringTap(
+      "prompt text",
+      {
+        writeText: async (text) => {
+          calls.push(`write:${text}`);
+        },
+      },
+      doc,
+    );
+    expect(copied).toBe(true);
+    expect(calls).toEqual(["write:prompt text"]);
   });
 
-  it("falls back to a selected textarea when Safari refuses the Clipboard API", async () => {
-    let copied = "";
-    const area = {
-      value: "",
-      style: { position: "", left: "", top: "", opacity: "" },
-      setAttribute() {},
-      select() {},
-      setSelectionRange() {},
-    };
-    const ok = await copyTextForHandoff(
+  it("uses the synchronous fallback when writeText rejects", async () => {
+    const { area, doc } = fakeDoc(true);
+    const copied = await copyTextDuringTap(
       "manual prompt",
       {
         writeText: async () => {
           throw new Error("NotAllowedError");
         },
       },
-      {
-        body: {
-          appendChild() {},
-          removeChild() {},
-        },
-        createElement: () => area,
-        execCommand: (command) => {
-          if (command === "copy") {
-            copied = area.value;
-            return true;
-          }
-          return false;
-        },
-      },
+      doc,
     );
-    expect(ok).toBe(true);
-    expect(copied).toBe("manual prompt");
+    expect(copied).toBe(true);
+    expect(area.value).toBe("manual prompt");
   });
 
   it("returns false when both copy paths fail", async () => {
-    const ok = await copyTextForHandoff(
+    const { doc } = fakeDoc(false);
+    const copied = await copyTextForHandoff(
       "prompt",
       {
         writeText: async () => {
           throw new Error("blocked");
         },
       },
-      undefined,
+      doc,
     );
-    expect(ok).toBe(false);
+    expect(copied).toBe(false);
     expect(CLIPBOARD_BLOCKED_MESSAGE).toMatch(/copy it yourself/i);
+    expect(COPIED_LABEL).toBe("Copied ✓");
     expect(newTabBlockedMessage("Gemini")).toBe("Tap this link to open Gemini.");
+    expect(pasteInstruction("Gemini")).toBe("In Gemini, press and hold the message box and tap Paste.");
   });
 });

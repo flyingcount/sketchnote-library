@@ -7,8 +7,10 @@ import { SectionNav } from "./section-nav";
 import { applyIconMatches, toIconCatalogue, type IconCatalogueEntry } from "@/lib/generate-match";
 import {
   CLIPBOARD_BLOCKED_MESSAGE,
-  copyTextForHandoff,
+  COPIED_LABEL,
+  copyTextDuringTap,
   newTabBlockedMessage,
+  pasteInstruction,
 } from "@/lib/generate-handoff";
 import { parseHandoffAnswer, type GenerateOutline } from "@/lib/generate-outline";
 import {
@@ -52,6 +54,7 @@ export function GenerateApp() {
   const [session, setSession] = useState<GenerateSession>(emptyGenerateSession());
   const [status, setStatus] = useState("");
   const [tabBlocked, setTabBlocked] = useState<HandoffTarget | null>(null);
+  const [copiedTarget, setCopiedTarget] = useState<HandoffTarget | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfEmpty, setPdfEmpty] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
@@ -143,18 +146,6 @@ export function GenerateApp() {
     }
   };
 
-  const sourceReady = (): boolean => {
-    const current = sessionRef.current;
-    if (current.sourceKind === "pdf") {
-      return Boolean(current.extractedText.trim()) && !isPdfTextTooEmpty(current.extractedText) && !isSourceTooLong(current.extractedText);
-    }
-    if (current.sourceKind === "youtube") {
-      if (!parseYouTubeVideoId(current.youtubeUrl)) return false;
-      return !current.transcriptText.trim() || !isSourceTooLong(current.transcriptText);
-    }
-    return Boolean(current.sourceText.trim()) && !isSourceTooLong(current.sourceText);
-  };
-
   const buildPrompt = (target: HandoffTarget): string | null => {
     const current = sessionRef.current;
     if (current.sourceKind === "pdf") {
@@ -203,17 +194,16 @@ export function GenerateApp() {
     return buildPasteHandoffPrompt({ sourceText: source, catalogue });
   };
 
-  const startHandoff = async (target: HandoffTarget) => {
+  const copyPromptFor = async (target: HandoffTarget) => {
     const prompt = buildPrompt(target);
-    if (!prompt) return;
+    if (!prompt) {
+      setCopiedTarget(null);
+      return;
+    }
     setTabBlocked(null);
-    await persist({
-      ...sessionRef.current,
-      prompt,
-      lastHandoff: target,
-      parseError: null,
-    });
-    const copied = await copyTextForHandoff(prompt);
+    // Copy during this tap, before any IndexedDB await or new tab.
+    const copied = await copyTextDuringTap(prompt);
+    setCopiedTarget(copied ? target : null);
     await persist({
       ...sessionRef.current,
       prompt,
@@ -222,7 +212,7 @@ export function GenerateApp() {
       parseError: null,
     });
     if (copied) {
-      setStatus(`Copied the prompt. Paste it into ${handoffAppName(target)}, then come back and paste the answer.`);
+      setStatus(`${COPIED_LABEL} ${pasteInstruction(handoffAppName(target))}`);
     } else {
       setStatus(CLIPBOARD_BLOCKED_MESSAGE);
     }
@@ -257,10 +247,13 @@ export function GenerateApp() {
   };
 
   const copyAgain = async (text: string, which: "prompt" | "try-again") => {
-    const copied = await copyTextForHandoff(text);
+    const copied = await copyTextDuringTap(text);
     if (copied) {
-      setStatus("Copied.");
-      if (which === "prompt") updateField({ copyFallback: false });
+      setStatus(COPIED_LABEL);
+      if (which === "prompt") {
+        updateField({ copyFallback: false });
+        if (sessionRef.current.lastHandoff) setCopiedTarget(sessionRef.current.lastHandoff);
+      }
       return;
     }
     setStatus(CLIPBOARD_BLOCKED_MESSAGE);
@@ -280,6 +273,7 @@ export function GenerateApp() {
     sessionRef.current = empty;
     setSession(empty);
     setTabBlocked(null);
+    setCopiedTarget(null);
     setPdfEmpty(false);
     pdfFileRef.current = null;
     setStatus("Cleared the Generate draft.");
@@ -410,7 +404,10 @@ export function GenerateApp() {
                     className={`tap rounded-xl px-4 font-semibold ${
                       sourceKind === kind ? "bg-accent text-white" : "border border-line bg-paper-deep"
                     }`}
-                    onClick={() => updateField({ sourceKind: kind })}
+                    onClick={() => {
+                      setCopiedTarget(null);
+                      updateField({ sourceKind: kind });
+                    }}
                   >
                     {label}
                   </button>
@@ -521,38 +518,45 @@ export function GenerateApp() {
                 </div>
               )}
 
+              <p className="mt-3 text-sm text-ink-soft">
+                Step 1: copy the prompt. Step 2: open Gemini or Copilot. Then paste the prompt there.
+              </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <a
-                  href={handoffUrl("gemini")}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
                   data-testid="generate-gemini"
                   className="tap inline-flex items-center gap-2 rounded-xl bg-accent px-4 font-semibold text-white"
-                  onClick={(event) => {
-                    if (!sourceReady()) event.preventDefault();
-                    void startHandoff("gemini");
-                  }}
+                  onClick={() => void copyPromptFor("gemini")}
                 >
                   <Sparkles aria-hidden className="h-4 w-4" />
-                  Summarise with Gemini
-                </a>
-                <a
-                  href={handoffUrl("copilot")}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  {copiedTarget === "gemini" ? COPIED_LABEL : "Copy prompt for Gemini"}
+                </button>
+                <button
+                  type="button"
                   data-testid="generate-copilot"
                   className="tap inline-flex items-center gap-2 rounded-xl border border-line bg-paper-deep px-4 font-semibold"
-                  onClick={(event) => {
-                    if (!sourceReady()) event.preventDefault();
-                    void startHandoff("copilot");
-                  }}
+                  onClick={() => void copyPromptFor("copilot")}
                 >
-                  Summarise with Copilot
-                </a>
+                  {copiedTarget === "copilot" ? COPIED_LABEL : "Copy prompt for Copilot"}
+                </button>
                 <button type="button" className="tap rounded-xl px-4 text-sm font-medium text-ink-soft" onClick={() => void clearDraft()}>
                   Clear draft
                 </button>
               </div>
+              {copiedTarget && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <a
+                    href={handoffUrl(copiedTarget)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="generate-open-handoff"
+                    className="tap inline-flex items-center rounded-xl bg-header px-4 font-semibold text-white"
+                  >
+                    Open {handoffAppName(copiedTarget)}
+                  </a>
+                  <p className="self-center text-sm text-ink-soft">{pasteInstruction(handoffAppName(copiedTarget))}</p>
+                </div>
+              )}
               {tabBlocked && (
                 <p className="mt-3 text-sm">
                   {newTabBlockedMessage(handoffAppName(tabBlocked))}{" "}

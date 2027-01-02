@@ -10,9 +10,12 @@ describe("Generate handoff UI", () => {
     const app = read("src/components/generate-app.tsx");
     const page = read("src/app/generate/page.tsx");
     expect(page).toContain("GenerateApp");
-    expect(app).toContain("Summarise with Gemini");
-    expect(app).toContain("Summarise with Copilot");
+    expect(app).toContain("Copy prompt for Gemini");
+    expect(app).toContain("Copy prompt for Copilot");
+    expect(app).toContain("Open {handoffAppName(copiedTarget)}");
+    expect(app).toContain("copyTextDuringTap");
     expect(app).toContain("Paste the answer");
+    expect(read("src/lib/generate-handoff.ts")).toContain("press and hold the message box and tap Paste");
     expect(app).toContain("Article PDF");
     expect(app).toContain("YouTube");
     expect(app).toContain("Paste the transcript");
@@ -35,5 +38,15 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("putGenerateSession");
     expect(app).toContain("pagehide");
     expect(app).toContain("visibilitychange");
+  });
+
+  it("copies during the tap before saving, and opens Gemini only after a confirmed copy", () => {
+    const app = read("src/components/generate-app.tsx");
+    const copyIndex = app.indexOf("await copyTextDuringTap(prompt)");
+    const persistIndex = app.indexOf("await persist({", copyIndex);
+    expect(copyIndex).toBeGreaterThan(-1);
+    expect(persistIndex).toBeGreaterThan(copyIndex);
+    expect(app).toContain("copiedTarget &&");
+    expect(app).not.toContain("void startHandoff");
   });
 });
