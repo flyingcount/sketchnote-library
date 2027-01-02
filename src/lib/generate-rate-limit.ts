@@ -10,12 +10,15 @@ export const OUTLINE_DAY_LIMIT = 40;
 export const IP_SHORT_LIMIT = 24;
 export const IP_DAY_LIMIT = 80;
 export const UNLOCK_SHORT_LIMIT = 10;
+export const YOUTUBE_SHORT_LIMIT = 12;
+export const YOUTUBE_URL_LIMIT = 500;
 
 type StampList = number[];
 
 const cookieOutline = new Map<string, StampList>();
 const ipOutline = new Map<string, StampList>();
 const ipUnlock = new Map<string, StampList>();
+const ipYoutube = new Map<string, StampList>();
 
 function prune(stamps: StampList, now: number, windowMs: number): StampList {
   return stamps.filter((stamp) => now - stamp < windowMs);
@@ -54,8 +57,18 @@ export function takeOutlineSlot(cookieKey: string, ip: string, now = Date.now())
   return true;
 }
 
+export function takeYoutubeAttempt(ip: string, now = Date.now()): boolean {
+  const stamps = prune(ipYoutube.get(ip) ?? [], now, OUTLINE_SHORT_WINDOW_MS);
+  ipYoutube.set(ip, stamps);
+  if (stamps.length >= YOUTUBE_SHORT_LIMIT) return false;
+  stamps.push(now);
+  ipYoutube.set(ip, stamps);
+  return true;
+}
+
 export function resetGenerateRateLimitForTests(): void {
   cookieOutline.clear();
   ipOutline.clear();
   ipUnlock.clear();
+  ipYoutube.clear();
 }

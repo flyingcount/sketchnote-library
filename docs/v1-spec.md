@@ -191,6 +191,16 @@ OneDrive sync is optional and still 100% client-side: the browser talks to Micro
 - **Reference view** shows large text for a phone or tablet beside the paper and requests a screen wake lock where the browser supports it.
 - Phase 5G save, export, and OneDrive sync stay unchanged.
 
+## 5n. Phase 5I: Docs and hardening
+
+- README and `/generate/help` explain Gemini and Copilot handoff, Azure Generate, layout, save, sync, Draw on paper, and the reference view in tap-by-tap steps.
+- The guide covers Azure setup, cost, key rotation, passphrase change, and switching the model before **gpt-4.1-mini** retires on 14 April 2027. The deployment name stays `sketchnote-mini`.
+- Troubleshooting covers **Sign in again**, **Failed to fetch**, a prompt pasted instead of the answer, a missing transcript, and a resting or blocked Generate.
+- `/generate` and `/generate/help` are precached. `/api/` is still never cached.
+- Generate request bodies are capped by UTF-8 bytes. YouTube transcript lookups need an unlock, reject a link longer than 500 characters, and allow 12 lookups per IP in 10 minutes.
+- Outline rate limits stay in memory on each server instance. A durable counter was not added.
+- The Content-Security-Policy still keeps Azure hosts off the browser and still allows the OneDrive file hosts.
+
 ## 6. Data model
 
 ### Sketchnote (Phase 1)
