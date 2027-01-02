@@ -13,6 +13,11 @@ describe("Generate handoff UI", () => {
     expect(app).toContain("Summarise with Gemini");
     expect(app).toContain("Summarise with Copilot");
     expect(app).toContain("Paste the answer");
+    expect(app).toContain("Article PDF");
+    expect(app).toContain("YouTube");
+    expect(app).toContain("Paste the transcript");
+    expect(app).toContain('accept=".pdf,application/pdf"');
+    expect(app).toContain("Try local text reading");
     expect(app).toContain('target="_blank"');
     expect(app).toContain('rel="noopener noreferrer"');
     expect(read("src/lib/generate-prompt.ts")).toContain("https://gemini.google.com/app");

@@ -44,7 +44,7 @@ Use these names in types, file names, storage keys, tests, and UI copy.
 | **Icon SVG** | (Phase 4D) A PowerPoint-ready vector tracing of an IconSnip, generated on demand from the master PNG. Paths use a tight `viewBox` and a single fill; no embedded raster. |
 | **Icon ZIP** | (Phase 4D) A store-mode ZIP of the Palette icons currently visible, as PNG, SVG, or both, in the selected ink colour. |
 | **Practice** | (Phase 4E) Visual vocabulary recall of the user's own Palette icons at `/practice`. Per-icon scores live in `sketchnote-library.practice.stats.v1` and are not synced. |
-| **Generate** | (Phase 5A) `/generate` handoff: paste text, copy a prompt, open Gemini or Copilot, paste the answer back. No Azure key or server. |
+| **Generate** | (Phase 5A–5B) `/generate` handoff: paste text, choose an article PDF, or paste a YouTube link; copy a prompt; open Gemini or Copilot; paste the answer back. No Azure key or server. |
 | **Handoff** | (Phase 5A) Copy-and-paste round trip with Gemini or Copilot. The app cannot type into those apps or read their screens. |
 | **Outline** | (Phase 5A) Title, 5 to 8 short ideas, links, and flow (`linear`, `radial`, or `grid`). Icon ids are matched on the device. |
 
