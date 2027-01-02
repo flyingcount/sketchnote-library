@@ -18,16 +18,22 @@ import {
 } from "lucide-react";
 import { formatBytes } from "@/lib/library";
 import {
+  SIGN_IN_AGAIN_MESSAGE,
+  clearStaleOneDriveAuth,
   disconnectOneDrive,
   getEnvClientId,
+  getOneDriveAuthStatus,
   getValidAccessToken,
+  interactiveSignInPrompt,
   prepareOneDriveLogin,
+  readNeedsOneDriveSignIn,
   readOneDriveConfig,
   readOneDriveSession,
   resolveClientId,
   sanitizeSyncFolderName,
   writeOneDriveConfig,
   writeOneDriveSession,
+  type OneDriveAuthStatus,
   type OneDriveConfig,
   type OneDriveSession,
 } from "@/lib/onedrive-auth";
@@ -78,7 +84,12 @@ export function OneDriveDialog({
   const envClientId = getEnvClientId();
   const autoSync = useOptionalAutoSyncContext();
   const [config, setConfig] = useState<OneDriveConfig>(() => readOneDriveConfig());
-  const [session, setSession] = useState<OneDriveSession | null>(() => readOneDriveSession());
+  const [session, setSession] = useState<OneDriveSession | null>(() => {
+    if (getOneDriveAuthStatus() === "needs-sign-in") clearStaleOneDriveAuth();
+    return getOneDriveAuthStatus() === "connected" ? readOneDriveSession() : null;
+  });
+  const [authStatus, setAuthStatus] = useState<OneDriveAuthStatus>(() => getOneDriveAuthStatus());
+  const [needsSignInAccount, setNeedsSignInAccount] = useState(() => readNeedsOneDriveSignIn()?.account);
   const [clientIdDraft, setClientIdDraft] = useState(() => config.customClientId);
   const [showClientIdForm, setShowClientIdForm] = useState(false);
   const [folderDraft, setFolderDraft] = useState(() => config.syncFolder);
@@ -99,7 +110,16 @@ export function OneDriveDialog({
   const [importProgress, setImportProgress] = useState<string | null>(null);
 
   const activeClientId = resolveClientId(undefined, envClientId);
-  const connected = session !== null;
+  const needsSignIn = authStatus === "needs-sign-in" || autoSync?.status === "needs-sign-in";
+  const connected = !needsSignIn && authStatus === "connected" && session !== null;
+  const signInAccount = needsSignInAccount ?? readNeedsOneDriveSignIn()?.account ?? session?.account;
+
+  const refreshAuthState = () => {
+    const nextStatus = getOneDriveAuthStatus();
+    setAuthStatus(nextStatus);
+    setSession(nextStatus === "connected" ? readOneDriveSession() : null);
+    setNeedsSignInAccount(readNeedsOneDriveSignIn()?.account);
+  };
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -122,7 +142,7 @@ export function OneDriveDialog({
 
   // If signed in without cached account profile, fetch it once when online.
   useEffect(() => {
-    if (!session || session.account || !online) return;
+    if (!session || session.account || !online || needsSignIn) return;
     let active = true;
     getValidAccessToken()
       .then((token) => getProfile(token))
@@ -134,11 +154,13 @@ export function OneDriveDialog({
         writeOneDriveSession(updated);
         setSession(updated);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        refreshAuthState();
+      });
     return () => {
       active = false;
     };
-  }, [session, online]);
+  }, [session, online, needsSignIn]);
 
   const saveClientId = () => {
     const saved = writeOneDriveConfig({ customClientId: clientIdDraft.trim() });
@@ -161,7 +183,11 @@ export function OneDriveDialog({
     setErrorText(null);
     commitSyncFolder();
     try {
-      const url = await prepareOneDriveLogin({ clientId: activeClientId });
+      const url = await prepareOneDriveLogin({
+        clientId: activeClientId,
+        prompt: needsSignIn ? interactiveSignInPrompt() : "select_account",
+        loginHint: signInAccount?.email || session?.account?.email,
+      });
       window.location.assign(url);
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : "Could not start OneDrive sign-in.");
@@ -171,6 +197,8 @@ export function OneDriveDialog({
   const handleDisconnect = () => {
     disconnectOneDrive();
     setSession(null);
+    setAuthStatus("disconnected");
+    setNeedsSignInAccount(undefined);
     setPickerOpen(false);
     setSummaryText(null);
     setWarnings([]);
@@ -197,6 +225,7 @@ export function OneDriveDialog({
       await onSyncComplete(summary);
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : "OneDrive sync failed.");
+      refreshAuthState();
     } finally {
       setStatusText(null);
       setBusy(false);
@@ -536,6 +565,52 @@ export function OneDriveDialog({
                 </p>
               )}
             </div>
+          ) : needsSignIn ? (
+            <div className="space-y-4" data-testid="onedrive-signin-again-panel">
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold" data-testid="onedrive-account-name">
+                      {signInAccount?.displayName || "OneDrive"}
+                    </p>
+                    {signInAccount?.email && (
+                      <p className="truncate text-xs text-ink-soft" data-testid="onedrive-account-email">
+                        {signInAccount.email}
+                      </p>
+                    )}
+                  </div>
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-950"
+                    data-testid="onedrive-signin-again-status"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-amber-600" /> Sign in again
+                  </span>
+                </div>
+                <p className="mt-3 text-sm leading-relaxed text-amber-950">
+                  {SIGN_IN_AGAIN_MESSAGE} You do not need to disconnect first. Your sketchnotes stay on this
+                  device.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="tap flex items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
+                  disabled={!online}
+                  onClick={() => void handleConnect()}
+                  data-testid="onedrive-signin-again-button"
+                >
+                  <Cloud aria-hidden className="h-4 w-4" /> Sign in again
+                </button>
+                <button
+                  type="button"
+                  className="tap ml-auto flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 text-sm text-ink-soft hover:bg-red-50 hover:text-red-700"
+                  onClick={handleDisconnect}
+                  data-testid="onedrive-disconnect"
+                >
+                  <LogOut aria-hidden className="h-4 w-4" /> Disconnect
+                </button>
+              </div>
+            </div>
           ) : !connected ? (
             <div className="space-y-4">
               {!activeClientId || showClientIdForm ? (
@@ -635,9 +710,9 @@ export function OneDriveDialog({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold" data-testid="onedrive-account-name">
-                      {session.account?.displayName || "Connected to OneDrive"}
+                      {session?.account?.displayName || "Connected to OneDrive"}
                     </p>
-                    {session.account?.email && (
+                    {session?.account?.email && (
                       <p className="truncate text-xs text-ink-soft" data-testid="onedrive-account-email">
                         {session.account.email}
                       </p>

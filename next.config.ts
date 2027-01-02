@@ -28,7 +28,7 @@ function loadBuildInfo(): BuildInfo {
   }
   return {
     name: "Sketchnote Library",
-    version: "1.0.1",
+    version: "1.0.2",
     builtAt: "",
     commit: "dev",
   };

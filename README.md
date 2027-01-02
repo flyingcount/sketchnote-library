@@ -322,7 +322,8 @@ Before connecting for the first time, create a free Microsoft App ID (takes abou
 
 Once connected:
 - **Auto-sync** is on by default. Sketchnote Library quietly syncs when you open the app, when you come back to it, and a few seconds after you add, edit, or delete a sketchnote or icon. You do not need to tap **Sync now** for everyday use.
-- A small status next to **OneDrive** shows **Syncing…**, **Synced**, **Offline**, **Sign in again**, or **Sync issue**. If it says **Sign in again**, tap **OneDrive** and connect once more. If it says **Sync issue**, tap **OneDrive** to read the details.
+- A small status next to **OneDrive** shows **Syncing…**, **Synced**, **Offline**, **Sign in again**, or **Sync issue**. If it says **Sign in again**, tap **OneDrive**, then tap **Sign in again**. You do not need to tap **Disconnect** first. If it says **Sync issue**, tap **OneDrive** to read the details.
+- Microsoft keeps a browser OneDrive sign-in for about 24 hours. After that, Sketchnote Library renews the sign-in quietly if Microsoft still recognises you. If it cannot, the status changes to **Sign in again** instead of **Connected**.
 - To turn automatic sync off: tap **OneDrive** → turn **Auto-sync** off. You can still tap **Sync now** whenever you like.
 - Tap **Sync now** to sync your sketchnotes and snipped icons with the **Sketchnote Library** folder in OneDrive (and import any PDF or image scans you dropped directly into that folder).
 - Tap **Add from OneDrive…** to browse any folder in your OneDrive and add scans straight into your library.
@@ -338,7 +339,7 @@ Use these steps on the iPad after the updated app is online. You do not need to 
 4. Go to the Sketchnote Library web address.
 5. Wait until the library appears.
 6. Tap **OneDrive** in the top bar.
-7. If it asks you to sign in, tap **Connect OneDrive** and sign in.
+7. If it asks you to sign in, tap **Sign in again** or **Connect OneDrive** and sign in. You do not need to tap **Disconnect** first.
 8. Tap **Sync now**.
 9. Wait until the status says the sync finished.
 10. If the iPad asks to reload or to use a new version, accept it, then tap **Sync now** once more.
@@ -350,7 +351,7 @@ Use these steps on the iPad after the updated app is online. You do not need to 
 2. On the Windows PC or Android phone, open Sketchnote Library and check that the same file opens in the viewer.
 3. On the iPad, tap **OneDrive** → **Sync now** again while the iPad is online.
 4. If the message says the file is not a real PDF, or is damaged, scan or export that page again as a PDF, PNG, or JPG, put the new file in the OneDrive **Sketchnote Library** folder, then tap **Sync now**.
-5. If the message says to sign in again, tap **OneDrive** → **Connect OneDrive**, sign in, then tap **Sync now**.
+5. If the message says to sign in again, tap **OneDrive** → **Sign in again**, sign in, then tap **Sync now**. You do not need to tap **Disconnect** first.
 6. If one file still fails, tap **Add** and choose that PDF from the Files app, or tap **Add from OneDrive…** and pick it. If that also fails, use **Backup → Export backup** on the PC and **Backup → Import backup…** on the iPad.
 
 ### Turn Auto-sync on or off
@@ -363,6 +364,18 @@ Use these steps on the iPad after the updated app is online. You do not need to 
 6. Tap the **X** to close the OneDrive window.
 
 Leave Auto-sync on if you use Sketchnote Library on a PC, iPad, and phone and want them to stay in step.
+
+### If OneDrive says Sign in again
+
+Microsoft ends a browser OneDrive sign-in after about 24 hours. Your sketchnotes stay on this device.
+
+1. Open Sketchnote Library.
+2. Look at the **OneDrive** button. If the sign-in has ended, it says **Sign in again**. It does not say **Connected**.
+3. Tap **OneDrive**.
+4. Tap **Sign in again**. You do not need to tap **Disconnect** first.
+5. Sign in with the same Microsoft account if Microsoft asks.
+6. Wait until the OneDrive window shows **Connected**.
+7. Tap **Sync now** if you want to sync immediately. Auto-sync also starts again after you sign in.
 
 ## Moving your library to another device
 

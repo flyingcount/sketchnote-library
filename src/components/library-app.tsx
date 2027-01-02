@@ -198,6 +198,7 @@ export function LibraryApp() {
       if (!active || result.status === "none") return;
       if (result.status === "error") {
         setMessages([result.message]);
+        oneDrive.refreshConnection();
         oneDrive.openDialog();
         return;
       }
